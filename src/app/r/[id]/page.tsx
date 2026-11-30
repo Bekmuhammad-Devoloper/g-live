@@ -42,7 +42,7 @@ export default async function RoomPublicPage({ params }: { params: Promise<{ id:
         locale={localeOf(h.get("accept-language") ?? "")}
         now={tashkentNow()}
         brandName={brand.name}
-        logo={<BrandLogo brand={brand} variant="light" className="h-8 w-auto max-w-[170px] object-contain" textClassName="text-lg font-extrabold text-slate-900 dark:text-slate-100" />}
+        logo={<BrandLogo brand={brand} className="h-8 w-auto max-w-[170px] object-contain" textClassName="text-lg font-extrabold text-slate-900 dark:text-slate-100" />}
       />
     </>
   );

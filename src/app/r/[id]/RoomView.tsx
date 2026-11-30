@@ -38,8 +38,8 @@ const PersonIcon = ({ className = "h-3.5 w-3.5" }: { className?: string }) => (
 function LessonRow({ l, state, locale }: { l: RoomLesson; state: "past" | "now" | "next" | "later"; locale: Locale }) {
   const frame =
     state === "now" ? "border-emerald-300 bg-emerald-50 dark:border-emerald-500/40 dark:bg-emerald-500/10"
-    : state === "next" ? "border-cyan-300 bg-white ring-1 ring-cyan-200 dark:border-cyan-500/40 dark:bg-slate-900 dark:ring-cyan-500/20"
-    : "border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900";
+    : state === "next" ? "border-cyan-300 bg-white ring-1 ring-cyan-200 dark:border-cyan-400/40 dark:bg-[#121d33] dark:ring-cyan-400/20"
+    : "border-slate-200 bg-white dark:border-white/10 dark:bg-[#121d33]";
   return (
     <li className={`flex gap-3 rounded-2xl border p-3.5 ${frame} ${state === "past" ? "opacity-50" : ""}`}>
       <div className="w-[60px] shrink-0 text-center">
@@ -87,7 +87,7 @@ function DayTimeline({ lessons, now, locale }: { lessons: RoomLesson[]; now: Roo
   const gridHours: number[] = [];
   for (let h = from / 60 + 1; h < to / 60; h++) gridHours.push(h);
   return (
-    <div className="mt-3 rounded-2xl bg-white p-4 shadow-sm dark:bg-slate-900" aria-label={label}>
+    <div className="mt-3 rounded-2xl bg-white p-4 shadow-sm dark:bg-[#121d33] dark:ring-1 dark:ring-white/5" aria-label={label}>
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-[12px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">{label}</span>
         <span className="text-[12px] font-semibold tabular-nums text-slate-400">
@@ -116,12 +116,13 @@ function DayTimeline({ lessons, now, locale }: { lessons: RoomLesson[]; now: Roo
             return (
               <div
                 key={i}
-                className={`absolute inset-y-1 flex items-center overflow-hidden rounded-lg px-2 ${live ? "bg-emerald-500 text-white shadow-sm" : done ? "bg-slate-300 text-slate-600 dark:bg-slate-600 dark:text-slate-200" : "bg-gradient-to-b from-[#1186a6] to-[#0e7490] text-white shadow-sm"}`}
+                className={`absolute inset-y-1 flex items-center justify-center overflow-hidden rounded-lg px-1 ${live ? "bg-emerald-500 text-white shadow-sm" : done ? "bg-slate-300 text-slate-600 dark:bg-slate-600/70 dark:text-slate-200" : "bg-gradient-to-b from-[#1186a6] to-[#0e7490] text-white shadow-sm"}`}
                 // qo'shni darslar bir-biriga yopishmasin: har tomondan 2px bo'shliq
                 style={{ left: `calc(${pct(l.startMin)}% + 2px)`, width: `calc(${Math.max(width, 1.5)}% - 4px)` }}
                 title={`${l.start}–${l.end} · ${l.group}`}
               >
-                {width >= 9 && <span className="truncate text-[11px] font-bold tabular-nums">{l.start}</span>}
+                {/* vaqt faqat sig'adigan joyda: tor ekranda «16…» bo'lib qirqilmasin */}
+                {width >= 12 && <span className="hidden whitespace-nowrap text-[11px] font-bold tabular-nums min-[360px]:block">{l.start}</span>}
               </div>
             );
           })}
@@ -133,7 +134,7 @@ function DayTimeline({ lessons, now, locale }: { lessons: RoomLesson[]; now: Roo
 
       <div className="relative mt-1.5 h-4 text-[10px] font-semibold tabular-nums text-slate-400">
         {hours.map((h) => (
-          <span key={h} className="absolute -translate-x-1/2" style={{ left: `clamp(8px, ${pct(h * 60)}%, calc(100% - 8px))` }}>{String(h).padStart(2, "0")}:00</span>
+          <span key={h} className="absolute -translate-x-1/2" style={{ left: `clamp(8px, ${pct(h * 60)}%, calc(100% - 8px))` }}><span className="min-[400px]:hidden">{String(h).padStart(2, "0")}</span><span className="hidden min-[400px]:inline">{String(h).padStart(2, "0")}:00</span></span>
         ))}
       </div>
 
@@ -177,7 +178,7 @@ function StatusCard({ current, next, laterDay, now, locale }: {
   const soon = next !== null && next.startMin - now.min <= SOON_MIN;
   const upcoming = next ?? laterDay?.lesson ?? null;
   return (
-    <section className={`mt-4 rounded-3xl p-4 shadow-sm ${soon ? "bg-amber-50 ring-1 ring-amber-200 dark:bg-amber-500/10 dark:ring-amber-500/30" : "bg-white dark:bg-slate-900"}`}>
+    <section className={`mt-4 rounded-3xl p-4 shadow-sm ${soon ? "bg-amber-50 ring-1 ring-amber-200 dark:bg-amber-500/10 dark:ring-amber-500/30" : "bg-white dark:bg-[#121d33] dark:ring-1 dark:ring-white/5"}`}>
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-[12px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
           <span className="h-2 w-2 rounded-full bg-emerald-500" />
@@ -236,7 +237,7 @@ export default function RoomView({ room, locale, now, logo, brandName }: { room:
   const tomorrow = (now.dow % 7) + 1;
 
   return (
-    <main className="min-h-dvh bg-slate-100 pb-10 dark:bg-slate-950">
+    <main className="min-h-dvh bg-slate-100 pb-10 dark:bg-[#0b1426]">
       <div className="mx-auto max-w-md px-4 pt-[max(1.25rem,calc(env(safe-area-inset-top)+0.75rem))]">
         <div className="flex items-center justify-between gap-3">
           {logo}
@@ -249,15 +250,15 @@ export default function RoomView({ room, locale, now, logo, brandName }: { room:
           {/* banner: chap tomoni toza firuza (yozuv uchun), o'ngda ochiq eshik va sinfxona */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/rooms/room-banner.webp" alt="" aria-hidden className="pointer-events-none absolute inset-0 h-full w-full object-cover object-right" />
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0b5d73]/85 via-[#0e7490]/40 to-transparent" />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0b5d73]/95 from-15% via-[#0e7490]/75 via-55% to-transparent" />
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0b3c4d]/55 via-transparent to-transparent" />
           <div className="relative">
           <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/75">{tr(locale, { uz: "Xona", ru: "Кабинет", en: "Room", de: "Raum" })}</div>
           <h1 className="mt-1 break-words text-[34px] font-extrabold leading-tight">{room.name}</h1>
           <div className="mt-3 flex flex-wrap gap-2 text-[12px] font-semibold">
-            {room.capacity > 0 && <span className="rounded-full bg-white/15 px-2.5 py-1 backdrop-blur-sm">{room.capacity} {tr(locale, { uz: "o'rin", ru: "мест", en: "seats", de: "Plätze" })}</span>}
-            {room.branch && <span className="rounded-full bg-white/15 px-2.5 py-1 backdrop-blur-sm">{room.branch}</span>}
-            <span className="rounded-full bg-white/15 px-2.5 py-1 backdrop-blur-sm">{weekTotal} {tr(locale, { uz: "dars/hafta", ru: "занятий/нед.", en: "lessons/week", de: "Stunden/Woche" })}</span>
+            {room.capacity > 0 && <span className="rounded-full bg-[#0b3c4d]/55 px-2.5 py-1 ring-1 ring-white/20 backdrop-blur-sm">{room.capacity} {tr(locale, { uz: "o'rin", ru: "мест", en: "seats", de: "Plätze" })}</span>}
+            {room.branch && <span className="rounded-full bg-[#0b3c4d]/55 px-2.5 py-1 ring-1 ring-white/20 backdrop-blur-sm">{room.branch}</span>}
+            <span className="rounded-full bg-[#0b3c4d]/55 px-2.5 py-1 ring-1 ring-white/20 backdrop-blur-sm">{weekTotal} {tr(locale, { uz: "dars/hafta", ru: "занятий/нед.", en: "lessons/week", de: "Stunden/Woche" })}</span>
           </div>
           {room.responsible && (
             <div className="mt-4 flex items-center gap-3 rounded-2xl bg-white/10 p-3">
@@ -297,7 +298,7 @@ export default function RoomView({ room, locale, now, logo, brandName }: { room:
             const list = room.days[d];
             const empty = list.length === 0;
             return (
-              <details key={d} className={`group rounded-2xl bg-white shadow-sm dark:bg-slate-900 ${empty ? "opacity-60" : ""}`}>
+              <details key={d} className={`group rounded-2xl bg-white shadow-sm dark:bg-[#121d33] dark:ring-1 dark:ring-white/5 ${empty ? "opacity-60" : ""}`}>
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5">
                   <span className="min-w-0">
                     <span className="flex items-center gap-2 text-[15px] font-bold text-slate-800 dark:text-slate-100">
