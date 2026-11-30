@@ -41,10 +41,11 @@ const TIME_BANNER = "url(/rooms/lesson-time.webp)";
 const INFO_BANNER = "url(/rooms/lesson-info.webp)";
 // vaqt plitkasi rangi dars holatiga qarab (rasm ustidan yarim shaffof)
 const TIME_TINT: Record<"past" | "now" | "next" | "later", string> = {
-  now: "linear-gradient(160deg, rgba(16,185,129,.88), rgba(4,120,87,.92))",
-  next: "linear-gradient(160deg, rgba(8,145,178,.82), rgba(14,116,144,.9))",
-  later: "linear-gradient(160deg, rgba(14,116,144,.8), rgba(11,60,77,.9))",
-  past: "linear-gradient(160deg, rgba(100,116,139,.85), rgba(71,85,105,.92))",
+  // banner o'zi firuza (soat va oltin chiziqlar) — ustidan yengil rang, soat ko'rinib tursin
+  now: "linear-gradient(160deg, rgba(16,185,129,.72), rgba(4,120,87,.8))",
+  next: "linear-gradient(160deg, rgba(8,145,178,.45), rgba(14,116,144,.6))",
+  later: "linear-gradient(160deg, rgba(14,116,144,.35), rgba(11,60,77,.6))",
+  past: "linear-gradient(160deg, rgba(100,116,139,.82), rgba(71,85,105,.9))",
 };
 
 function LessonRow({ l, state, locale }: { l: RoomLesson; state: "past" | "now" | "next" | "later"; locale: Locale }) {
@@ -66,7 +67,7 @@ function LessonRow({ l, state, locale }: { l: RoomLesson; state: "past" | "now" 
 
       {/* kurs ma'lumoti: o'z banneri, yozuv o'qilishi uchun chapdan oq/qorong'i parda */}
       <div className="relative min-w-0 flex-1 bg-cover bg-right" style={{ backgroundImage: INFO_BANNER }}>
-        <div className={`pointer-events-none absolute inset-0 bg-gradient-to-r ${state === "now" ? "from-emerald-50 via-emerald-50/90 to-emerald-50/55 dark:from-[#0f2a2a] dark:via-[#0f2a2a]/90 dark:to-[#0f2a2a]/60" : "from-white via-white/90 to-white/55 dark:from-[#121d33] dark:via-[#121d33]/90 dark:to-[#121d33]/60"}`} />
+        <div className={`pointer-events-none absolute inset-0 bg-gradient-to-r ${state === "now" ? "from-emerald-50 via-emerald-50/90 to-emerald-50/55 dark:from-[#0f2a2a] dark:via-[#0f2a2a]/90 dark:to-[#0f2a2a]/60" : "from-white via-white/90 to-white/55 dark:from-[#121d33] dark:via-[#121d33]/92 dark:to-[#121d33]/75"}`} />
         <div className="relative p-3.5">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0 text-[15px] font-bold leading-snug text-slate-900 dark:text-slate-100">{l.group}</div>
@@ -77,7 +78,7 @@ function LessonRow({ l, state, locale }: { l: RoomLesson; state: "past" | "now" 
               </span>
             )}
             {state === "next" && (
-              <span className="shrink-0 rounded-full bg-cyan-100 px-2 py-0.5 text-[11px] font-bold text-cyan-800 dark:bg-cyan-400/15 dark:text-cyan-300">
+              <span className="shrink-0 rounded-full bg-cyan-100 px-2 py-0.5 text-[11px] font-bold text-cyan-800 shadow-sm dark:bg-[#0b3c4d] dark:text-cyan-300">
                 {tr(locale, { uz: "Keyingi", ru: "Следующее", en: "Next", de: "Als Nächstes" })}
               </span>
             )}
