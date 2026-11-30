@@ -301,7 +301,7 @@ function LiveHero({ lesson, now, locale }: { lesson: RoomLesson; now: RoomNow; l
           </span>
           {tr(locale, { uz: "Hozir dars ketmoqda", ru: "Сейчас идёт занятие", en: "Class in progress", de: "Unterricht läuft" })}
         </div>
-        <div className="mt-3 break-words text-[26px] font-extrabold leading-tight drop-shadow-sm">{lesson.group}</div>
+        <div className="mt-3 break-words text-[26px] font-extrabold leading-tight [text-shadow:0_2px_10px_rgba(2,44,34,.65)]">{lesson.group}</div>
         <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px] font-semibold">
           {lesson.course && <span className="rounded-full bg-emerald-950/30 px-2.5 py-1 ring-1 ring-white/20 backdrop-blur-sm">{lesson.course}</span>}
           {lesson.teacher && (
@@ -312,7 +312,7 @@ function LiveHero({ lesson, now, locale }: { lesson: RoomLesson; now: RoomNow; l
           )}
         </div>
         <div className="mt-auto pt-5">
-          <div className="flex items-baseline justify-between gap-2 text-[12px] font-semibold">
+          <div className="flex items-baseline justify-between gap-2 text-[12px] font-semibold [text-shadow:0_1px_6px_rgba(2,44,34,.75)]">
             <span className="tabular-nums text-white/90">{lesson.start}–{lesson.end}</span>
             <span className="text-white/90">
               {tr(locale, { uz: `Tugashiga ${dur(left, "uz")}`, ru: `До конца ${dur(left, "ru")}`, en: `Ends in ${dur(left, "en")}`, de: `Endet in ${dur(left, "de")}` })}
