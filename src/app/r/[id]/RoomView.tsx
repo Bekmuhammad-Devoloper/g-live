@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { Locale } from "@/lib/constants";
 import type { RoomLesson, RoomSchedule } from "@/lib/roomSchedule";
 import { tr } from "@/lib/tr";
+import HeroSwap from "./HeroSwap";
 
 // Xona QR yorlig'idan ochiladigan sahifa ko'rinishi: ma'lumot page.tsx dan keladi,
 // shu sababli bu komponentni bazasiz (sinov ma'lumotlari bilan) ham chizish mumkin.
@@ -282,33 +283,56 @@ function DayDial({ lessons, now, locale }: { lessons: RoomLesson[]; now: RoomNow
   );
 }
 
-function StatusCard({ current, next, laterDay, now, locale }: {
-  current: RoomLesson | null;
+const LIVE_BANNER = "url(/rooms/live-banner.webp)";
+
+function LiveHero({ lesson, now, locale }: { lesson: RoomLesson; now: RoomNow; locale: Locale }) {
+  const done = Math.round(((now.min - lesson.startMin) / (lesson.endMin - lesson.startMin)) * 100);
+  const left = lesson.endMin - now.min;
+  return (
+    <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-500 to-emerald-700 p-5 text-white shadow-lg">
+      <div className="pointer-events-none absolute inset-0 bg-cover bg-right" style={{ backgroundImage: LIVE_BANNER }} />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-emerald-800/75 via-emerald-700/30 via-45% to-transparent to-75%" />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-emerald-950/45 via-transparent to-transparent" />
+      <div className="relative flex h-full flex-col">
+        <div className="inline-flex w-fit items-center gap-2 rounded-full bg-emerald-950/30 px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.14em] ring-1 ring-white/25 backdrop-blur-sm">
+          <span className="relative flex h-2 w-2">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#fff]/80" />
+            <span className="relative inline-flex h-2 w-2 rounded-full bg-[#fff]" />
+          </span>
+          {tr(locale, { uz: "Hozir dars ketmoqda", ru: "Сейчас идёт занятие", en: "Class in progress", de: "Unterricht läuft" })}
+        </div>
+        <div className="mt-3 break-words text-[26px] font-extrabold leading-tight drop-shadow-sm">{lesson.group}</div>
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px] font-semibold">
+          {lesson.course && <span className="rounded-full bg-emerald-950/30 px-2.5 py-1 ring-1 ring-white/20 backdrop-blur-sm">{lesson.course}</span>}
+          {lesson.teacher && (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-950/30 px-2.5 py-1 ring-1 ring-white/20 backdrop-blur-sm">
+              <PersonIcon />
+              {lesson.teacher}
+            </span>
+          )}
+        </div>
+        <div className="mt-auto pt-5">
+          <div className="flex items-baseline justify-between gap-2 text-[12px] font-semibold">
+            <span className="tabular-nums text-white/90">{lesson.start}–{lesson.end}</span>
+            <span className="text-white/90">
+              {tr(locale, { uz: `Tugashiga ${dur(left, "uz")}`, ru: `До конца ${dur(left, "ru")}`, en: `Ends in ${dur(left, "en")}`, de: `Endet in ${dur(left, "de")}` })}
+            </span>
+          </div>
+          <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-emerald-950/30 ring-1 ring-inset ring-white/15">
+            <div className="h-full rounded-full bg-gradient-to-r from-white/80 to-white shadow-[0_0_10px_rgba(255,255,255,.6)]" style={{ width: `${Math.min(Math.max(done, 2), 100)}%` }} />
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function StatusCard({ next, laterDay, now, locale }: {
   next: RoomLesson | null;
   laterDay: { dow: number; lesson: RoomLesson } | null;
   now: RoomNow;
   locale: Locale;
 }) {
-  if (current) {
-    const done = Math.round(((now.min - current.startMin) / (current.endMin - current.startMin)) * 100);
-    return (
-      <section className="mt-4 rounded-3xl bg-emerald-500 p-4 text-white shadow-sm">
-        <div className="flex items-center gap-2 text-[12px] font-bold uppercase tracking-wider text-white/85">
-          <span className="h-2 w-2 animate-pulse rounded-full bg-white" />
-          {tr(locale, { uz: "Hozir dars ketmoqda", ru: "Сейчас идёт занятие", en: "Class in progress", de: "Unterricht läuft" })}
-        </div>
-        <div className="mt-1.5 text-lg font-extrabold leading-snug">{current.group}</div>
-        <div className="text-sm text-white/90">{[current.teacher, `${current.start}–${current.end}`].filter(Boolean).join(" · ")}</div>
-        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/25">
-          <div className="h-full rounded-full bg-white" style={{ width: `${Math.min(Math.max(done, 2), 100)}%` }} />
-        </div>
-        <div className="mt-1.5 text-xs font-semibold text-white/85">
-          {tr(locale, { uz: `Tugashiga ${dur(current.endMin - now.min, "uz")}`, ru: `До конца ${dur(current.endMin - now.min, "ru")}`, en: `Ends in ${dur(current.endMin - now.min, "en")}`, de: `Endet in ${dur(current.endMin - now.min, "de")}` })}
-        </div>
-      </section>
-    );
-  }
-
   const soon = next !== null && next.startMin - now.min <= SOON_MIN;
   const upcoming = next ?? laterDay?.lesson ?? null;
   return (
@@ -370,6 +394,33 @@ export default function RoomView({ room, locale, now, logo, brandName }: { room:
   const laterDay = laterDow ? { dow: laterDow, lesson: room.days[laterDow][0] } : null;
   const tomorrow = (now.dow % 7) + 1;
 
+  const roomHero = (
+    <section className="relative overflow-hidden rounded-3xl bg-[#0e7490] p-5 text-white shadow-lg">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/rooms/room-banner.webp" alt="" aria-hidden className="pointer-events-none absolute inset-0 h-full w-full object-cover object-right" />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0b5d73]/70 via-[#0e7490]/25 via-45% to-transparent to-70%" />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0b3c4d]/55 via-transparent to-transparent" />
+      <div className="relative">
+      <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/75">{tr(locale, { uz: "Xona", ru: "Кабинет", en: "Room", de: "Raum" })}</div>
+      <h1 className="mt-1 break-words text-[34px] font-extrabold leading-tight">{room.name}</h1>
+      <div className="mt-3 flex flex-wrap gap-2 text-[12px] font-semibold">
+        {room.capacity > 0 && <span className="rounded-full bg-[#0b3c4d]/55 px-2.5 py-1 ring-1 ring-white/20 backdrop-blur-sm">{room.capacity} {tr(locale, { uz: "o'rin", ru: "мест", en: "seats", de: "Plätze" })}</span>}
+        {room.branch && <span className="rounded-full bg-[#0b3c4d]/55 px-2.5 py-1 ring-1 ring-white/20 backdrop-blur-sm">{room.branch}</span>}
+        <span className="rounded-full bg-[#0b3c4d]/55 px-2.5 py-1 ring-1 ring-white/20 backdrop-blur-sm">{weekTotal} {tr(locale, { uz: "dars/hafta", ru: "занятий/нед.", en: "lessons/week", de: "Stunden/Woche" })}</span>
+      </div>
+      {room.responsible && (
+        <div className="mt-4 flex items-center gap-3 rounded-2xl bg-white/10 p-3">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/20"><PersonIcon className="h-5 w-5" /></span>
+          <div className="min-w-0">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-white/65">{tr(locale, { uz: "Mas'ul", ru: "Ответственный", en: "Responsible", de: "Verantwortlich" })}</div>
+            <div className="truncate text-[15px] font-bold">{room.responsible}</div>
+          </div>
+        </div>
+      )}
+      </div>
+    </section>
+  );
+
   return (
     <main className="min-h-dvh bg-slate-100 pb-10 dark:bg-[#0b1426]">
       <div className="mx-auto max-w-md px-4 pt-[max(1.25rem,calc(env(safe-area-inset-top)+0.75rem))]">
@@ -380,33 +431,13 @@ export default function RoomView({ room, locale, now, logo, brandName }: { room:
           </span>
         </div>
 
-        <section className="relative mt-4 overflow-hidden rounded-3xl bg-[#0e7490] p-5 text-white shadow-lg">
-          {/* banner: chap tomoni toza firuza (yozuv uchun), o'ngda ochiq eshik va sinfxona */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/rooms/room-banner.webp" alt="" aria-hidden className="pointer-events-none absolute inset-0 h-full w-full object-cover object-right" />
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0b5d73]/70 via-[#0e7490]/25 via-45% to-transparent to-70%" />
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0b3c4d]/55 via-transparent to-transparent" />
-          <div className="relative">
-          <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/75">{tr(locale, { uz: "Xona", ru: "Кабинет", en: "Room", de: "Raum" })}</div>
-          <h1 className="mt-1 break-words text-[34px] font-extrabold leading-tight">{room.name}</h1>
-          <div className="mt-3 flex flex-wrap gap-2 text-[12px] font-semibold">
-            {room.capacity > 0 && <span className="rounded-full bg-[#0b3c4d]/55 px-2.5 py-1 ring-1 ring-white/20 backdrop-blur-sm">{room.capacity} {tr(locale, { uz: "o'rin", ru: "мест", en: "seats", de: "Plätze" })}</span>}
-            {room.branch && <span className="rounded-full bg-[#0b3c4d]/55 px-2.5 py-1 ring-1 ring-white/20 backdrop-blur-sm">{room.branch}</span>}
-            <span className="rounded-full bg-[#0b3c4d]/55 px-2.5 py-1 ring-1 ring-white/20 backdrop-blur-sm">{weekTotal} {tr(locale, { uz: "dars/hafta", ru: "занятий/нед.", en: "lessons/week", de: "Stunden/Woche" })}</span>
-          </div>
-          {room.responsible && (
-            <div className="mt-4 flex items-center gap-3 rounded-2xl bg-white/10 p-3">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/20"><PersonIcon className="h-5 w-5" /></span>
-              <div className="min-w-0">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-white/65">{tr(locale, { uz: "Mas'ul", ru: "Ответственный", en: "Responsible", de: "Verantwortlich" })}</div>
-                <div className="truncate text-[15px] font-bold">{room.responsible}</div>
-              </div>
-            </div>
-          )}
-          </div>
-        </section>
+        <HeroSwap
+          labels={[tr(locale, { uz: "Xona", ru: "Кабинет", en: "Room", de: "Raum" }), tr(locale, { uz: "Hozirgi dars", ru: "Текущее занятие", en: "Current class", de: "Aktuelle Stunde" })]}
+          live={current ? <LiveHero lesson={current} now={now} locale={locale} /> : null}
+          room={roomHero}
+        />
 
-        <StatusCard current={current} next={next} laterDay={laterDay} now={now} locale={locale} />
+        {!current && <StatusCard next={next} laterDay={laterDay} now={now} locale={locale} />}
         <DayDial lessons={today} now={now} locale={locale} />
 
         <h2 className="mb-2 mt-6 px-1 text-[13px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
