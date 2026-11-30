@@ -35,39 +35,63 @@ const PersonIcon = ({ className = "h-3.5 w-3.5" }: { className?: string }) => (
   <svg viewBox="0 0 24 24" className={`${className} shrink-0`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="8" r="3.5" /><path d="M5 20a7 7 0 0 1 14 0" /></svg>
 );
 
+// Dars kartasi bannerlari (public/rooms/): vaqt plitkasi va kurs ma'lumoti orqasida.
+// Rasm bo'lmasa (yoki yuklanmasa) ustidagi gradient o'zi qoladi — buzilgan rasm belgisi chiqmaydi.
+const TIME_BANNER = "url(/rooms/lesson-time.webp)";
+const INFO_BANNER = "url(/rooms/lesson-info.webp)";
+// vaqt plitkasi rangi dars holatiga qarab (rasm ustidan yarim shaffof)
+const TIME_TINT: Record<"past" | "now" | "next" | "later", string> = {
+  now: "linear-gradient(160deg, rgba(16,185,129,.88), rgba(4,120,87,.92))",
+  next: "linear-gradient(160deg, rgba(8,145,178,.82), rgba(14,116,144,.9))",
+  later: "linear-gradient(160deg, rgba(14,116,144,.8), rgba(11,60,77,.9))",
+  past: "linear-gradient(160deg, rgba(100,116,139,.85), rgba(71,85,105,.92))",
+};
+
 function LessonRow({ l, state, locale }: { l: RoomLesson; state: "past" | "now" | "next" | "later"; locale: Locale }) {
   const frame =
-    state === "now" ? "border-emerald-300 bg-emerald-50 dark:border-emerald-500/40 dark:bg-emerald-500/10"
-    : state === "next" ? "border-cyan-300 bg-white ring-1 ring-cyan-200 dark:border-cyan-400/40 dark:bg-[#121d33] dark:ring-cyan-400/20"
-    : "border-slate-200 bg-white dark:border-white/10 dark:bg-[#121d33]";
+    state === "now" ? "border-emerald-300 dark:border-emerald-500/40"
+    : state === "next" ? "border-cyan-300 ring-1 ring-cyan-200 dark:border-cyan-400/40 dark:ring-cyan-400/20"
+    : "border-slate-200 dark:border-white/10";
   return (
-    <li className={`flex gap-3 rounded-2xl border p-3.5 ${frame} ${state === "past" ? "opacity-50" : ""}`}>
-      <div className="w-[60px] shrink-0 text-center">
-        <div className={`text-[17px] font-extrabold leading-tight tabular-nums ${state === "past" ? "text-slate-500 line-through decoration-slate-300" : "text-slate-900 dark:text-slate-100"}`}>{l.start}</div>
-        <div className="text-xs font-medium tabular-nums text-slate-400">{l.end}</div>
+    <li className={`flex overflow-hidden rounded-2xl border bg-white shadow-sm dark:bg-[#121d33] ${frame} ${state === "past" ? "opacity-60" : ""}`}>
+      {/* vaqt: alohida banner ustida oq yozuv */}
+      <div
+        className="flex w-[74px] shrink-0 flex-col items-center justify-center bg-cover bg-center px-1 py-3 text-white"
+        style={{ backgroundImage: `${TIME_TINT[state]}, ${TIME_BANNER}` }}
+      >
+        <div className={`text-[18px] font-extrabold leading-tight tabular-nums drop-shadow-sm ${state === "past" ? "line-through decoration-white/60" : ""}`}>{l.start}</div>
+        <div className="mt-0.5 h-px w-6 bg-white/40" />
+        <div className="mt-0.5 text-[12px] font-semibold tabular-nums text-white/80">{l.end}</div>
       </div>
-      <div className="min-w-0 flex-1 border-l border-slate-200 pl-3 dark:border-slate-700">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0 text-[15px] font-bold leading-snug text-slate-900 dark:text-slate-100">{l.group}</div>
-          {state === "now" && (
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500 px-2 py-0.5 text-[11px] font-bold text-white">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" />
-              {tr(locale, { uz: "Hozir", ru: "Сейчас", en: "Now", de: "Jetzt" })}
-            </span>
+
+      {/* kurs ma'lumoti: o'z banneri, yozuv o'qilishi uchun chapdan oq/qorong'i parda */}
+      <div className="relative min-w-0 flex-1 bg-cover bg-right" style={{ backgroundImage: INFO_BANNER }}>
+        <div className={`pointer-events-none absolute inset-0 bg-gradient-to-r ${state === "now" ? "from-emerald-50 via-emerald-50/90 to-emerald-50/55 dark:from-[#0f2a2a] dark:via-[#0f2a2a]/90 dark:to-[#0f2a2a]/60" : "from-white via-white/90 to-white/55 dark:from-[#121d33] dark:via-[#121d33]/90 dark:to-[#121d33]/60"}`} />
+        <div className="relative p-3.5">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0 text-[15px] font-bold leading-snug text-slate-900 dark:text-slate-100">{l.group}</div>
+            {state === "now" && (
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500 px-2 py-0.5 text-[11px] font-bold text-white">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" />
+                {tr(locale, { uz: "Hozir", ru: "Сейчас", en: "Now", de: "Jetzt" })}
+              </span>
+            )}
+            {state === "next" && (
+              <span className="shrink-0 rounded-full bg-cyan-100 px-2 py-0.5 text-[11px] font-bold text-cyan-800 dark:bg-cyan-400/15 dark:text-cyan-300">
+                {tr(locale, { uz: "Keyingi", ru: "Следующее", en: "Next", de: "Als Nächstes" })}
+              </span>
+            )}
+          </div>
+          {l.course && (
+            <span className="mt-1 inline-block max-w-full truncate rounded-md bg-[#0e7490]/10 px-1.5 py-0.5 text-[12px] font-semibold text-[#0e7490] dark:bg-cyan-400/10 dark:text-cyan-300">{l.course}</span>
           )}
-          {state === "next" && (
-            <span className="shrink-0 rounded-full bg-cyan-100 px-2 py-0.5 text-[11px] font-bold text-cyan-800 dark:bg-cyan-400/15 dark:text-cyan-300">
-              {tr(locale, { uz: "Keyingi", ru: "Следующее", en: "Next", de: "Als Nächstes" })}
-            </span>
+          {l.teacher && (
+            <div className="mt-1.5 flex items-center gap-1.5 text-[13px] font-medium text-slate-600 dark:text-slate-300">
+              <PersonIcon />
+              <span className="truncate">{l.teacher}</span>
+            </div>
           )}
         </div>
-        {l.course && <div className="mt-0.5 truncate text-[13px] text-slate-500 dark:text-slate-400">{l.course}</div>}
-        {l.teacher && (
-          <div className="mt-1 flex items-center gap-1.5 text-[13px] font-medium text-slate-600 dark:text-slate-300">
-            <PersonIcon />
-            <span className="truncate">{l.teacher}</span>
-          </div>
-        )}
       </div>
     </li>
   );
