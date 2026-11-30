@@ -245,14 +245,19 @@ export default function RoomView({ room, locale, now, logo, brandName }: { room:
           </span>
         </div>
 
-        <section className="relative mt-4 overflow-hidden rounded-3xl bg-gradient-to-br from-[#0e7490] to-[#0b3c4d] p-5 text-white shadow-lg">
-          <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
-          <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/70">{tr(locale, { uz: "Xona", ru: "Кабинет", en: "Room", de: "Raum" })}</div>
+        <section className="relative mt-4 overflow-hidden rounded-3xl bg-[#0e7490] p-5 text-white shadow-lg">
+          {/* banner: chap tomoni toza firuza (yozuv uchun), o'ngda ochiq eshik va sinfxona */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/rooms/room-banner.webp" alt="" aria-hidden className="pointer-events-none absolute inset-0 h-full w-full object-cover object-right" />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0b5d73]/85 via-[#0e7490]/40 to-transparent" />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0b3c4d]/55 via-transparent to-transparent" />
+          <div className="relative">
+          <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/75">{tr(locale, { uz: "Xona", ru: "Кабинет", en: "Room", de: "Raum" })}</div>
           <h1 className="mt-1 break-words text-[34px] font-extrabold leading-tight">{room.name}</h1>
           <div className="mt-3 flex flex-wrap gap-2 text-[12px] font-semibold">
-            {room.capacity > 0 && <span className="rounded-full bg-white/15 px-2.5 py-1">{room.capacity} {tr(locale, { uz: "o'rin", ru: "мест", en: "seats", de: "Plätze" })}</span>}
-            {room.branch && <span className="rounded-full bg-white/15 px-2.5 py-1">{room.branch}</span>}
-            <span className="rounded-full bg-white/15 px-2.5 py-1">{weekTotal} {tr(locale, { uz: "dars/hafta", ru: "занятий/нед.", en: "lessons/week", de: "Stunden/Woche" })}</span>
+            {room.capacity > 0 && <span className="rounded-full bg-white/15 px-2.5 py-1 backdrop-blur-sm">{room.capacity} {tr(locale, { uz: "o'rin", ru: "мест", en: "seats", de: "Plätze" })}</span>}
+            {room.branch && <span className="rounded-full bg-white/15 px-2.5 py-1 backdrop-blur-sm">{room.branch}</span>}
+            <span className="rounded-full bg-white/15 px-2.5 py-1 backdrop-blur-sm">{weekTotal} {tr(locale, { uz: "dars/hafta", ru: "занятий/нед.", en: "lessons/week", de: "Stunden/Woche" })}</span>
           </div>
           {room.responsible && (
             <div className="mt-4 flex items-center gap-3 rounded-2xl bg-white/10 p-3">
@@ -263,6 +268,7 @@ export default function RoomView({ room, locale, now, logo, brandName }: { room:
               </div>
             </div>
           )}
+          </div>
         </section>
 
         <StatusCard current={current} next={next} laterDay={laterDay} now={now} locale={locale} />
