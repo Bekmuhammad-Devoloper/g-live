@@ -250,7 +250,7 @@ export default function RoomView({ room, locale, now, logo, brandName }: { room:
           {/* banner: chap tomoni toza firuza (yozuv uchun), o'ngda ochiq eshik va sinfxona */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/rooms/room-banner.webp" alt="" aria-hidden className="pointer-events-none absolute inset-0 h-full w-full object-cover object-right" />
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0b5d73]/95 from-15% via-[#0e7490]/75 via-55% to-transparent" />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0b5d73]/70 via-[#0e7490]/25 via-45% to-transparent to-70%" />
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0b3c4d]/55 via-transparent to-transparent" />
           <div className="relative">
           <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/75">{tr(locale, { uz: "Xona", ru: "Кабинет", en: "Room", de: "Raum" })}</div>
