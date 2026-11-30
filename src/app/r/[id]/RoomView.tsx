@@ -239,17 +239,17 @@ function LiveHero({ lesson, now, locale }: { lesson: RoomLesson; now: RoomNow; l
           </span>
           {tr(locale, { uz: "Hozir dars ketmoqda", ru: "Сейчас идёт занятие", en: "Class in progress", de: "Unterricht läuft" })}
         </div>
-        <div className="mt-3 break-words text-[26px] font-extrabold leading-tight [text-shadow:0_2px_10px_rgba(2,44,34,.65)]">{lesson.group}</div>
-        <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px] font-semibold">
-          {lesson.course && <span className="rounded-full bg-emerald-950/30 px-2.5 py-1 ring-1 ring-white/20 backdrop-blur-sm">{lesson.course}</span>}
+        <div className={`mt-2.5 line-clamp-2 max-w-[60%] break-words font-extrabold leading-[1.15] [text-shadow:0_2px_10px_rgba(2,44,34,.65)] ${lesson.group.length > 22 ? "text-[20px]" : "text-[24px]"}`}>{lesson.group}</div>
+        <div className="mt-2 flex min-w-0 items-center gap-1.5 text-[12px] font-semibold">
+          {lesson.course && <span className="max-w-[45%] shrink-0 truncate rounded-full bg-emerald-950/30 px-2.5 py-1 ring-1 ring-white/20 backdrop-blur-sm">{lesson.course}</span>}
           {lesson.teacher && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-950/30 px-2.5 py-1 ring-1 ring-white/20 backdrop-blur-sm">
+            <span className="inline-flex min-w-0 items-center gap-1.5 rounded-full bg-emerald-950/30 px-2.5 py-1 ring-1 ring-white/20 backdrop-blur-sm">
               <PersonIcon />
-              {lesson.teacher}
+              <span className="truncate">{lesson.teacher}</span>
             </span>
           )}
         </div>
-        <div className="mt-auto pt-5">
+        <div className="mt-auto pt-3">
           <div className="flex items-baseline justify-between gap-2 text-[12px] font-semibold [text-shadow:0_1px_6px_rgba(2,44,34,.75)]">
             <span className="tabular-nums text-white/90">{lesson.start}–{lesson.end}</span>
             <span className="text-white/90">
@@ -338,23 +338,21 @@ export default function RoomView({ room, locale, now, logo, brandName }: { room:
       <img src="/rooms/room-banner.webp" alt="" aria-hidden className="pointer-events-none absolute inset-0 h-full w-full object-cover object-right" />
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0b5d73]/70 via-[#0e7490]/25 via-45% to-transparent to-70%" />
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0b3c4d]/55 via-transparent to-transparent" />
-      <div className="relative">
-      <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/75">{tr(locale, { uz: "Xona", ru: "Кабинет", en: "Room", de: "Raum" })}</div>
-      <h1 className="mt-1 break-words text-[34px] font-extrabold leading-tight">{room.name}</h1>
-      <div className="mt-3 flex flex-wrap gap-2 text-[12px] font-semibold">
-        {room.capacity > 0 && <span className="rounded-full bg-[#0b3c4d]/55 px-2.5 py-1 ring-1 ring-white/20 backdrop-blur-sm">{room.capacity} {tr(locale, { uz: "o'rin", ru: "мест", en: "seats", de: "Plätze" })}</span>}
-        {room.branch && <span className="rounded-full bg-[#0b3c4d]/55 px-2.5 py-1 ring-1 ring-white/20 backdrop-blur-sm">{room.branch}</span>}
-        <span className="rounded-full bg-[#0b3c4d]/55 px-2.5 py-1 ring-1 ring-white/20 backdrop-blur-sm">{weekTotal} {tr(locale, { uz: "dars/hafta", ru: "занятий/нед.", en: "lessons/week", de: "Stunden/Woche" })}</span>
-      </div>
-      {room.responsible && (
-        <div className="mt-4 flex items-center gap-3 rounded-2xl bg-white/10 p-3">
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/20"><PersonIcon className="h-5 w-5" /></span>
-          <div className="min-w-0">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-white/65">{tr(locale, { uz: "Mas'ul", ru: "Ответственный", en: "Responsible", de: "Verantwortlich" })}</div>
-            <div className="truncate text-[15px] font-bold">{room.responsible}</div>
-          </div>
+      <div className="relative flex h-full flex-col">
+        <div className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/75">{tr(locale, { uz: "Xona", ru: "Кабинет", en: "Room", de: "Raum" })}</div>
+        <h1 className={`mt-1 line-clamp-2 max-w-[78%] break-words font-extrabold leading-[1.1] [text-shadow:0_2px_10px_rgba(11,60,77,.5)] ${room.name.length > 14 ? "text-[26px]" : room.name.length > 8 ? "text-[30px]" : "text-[34px]"}`}>{room.name}</h1>
+        <div className="mt-auto flex flex-wrap gap-1.5 pt-3 text-[12px] font-semibold">
+          {room.capacity > 0 && <span className="rounded-full bg-[#0b3c4d]/55 px-2.5 py-1 ring-1 ring-white/20 backdrop-blur-sm">{room.capacity} {tr(locale, { uz: "o'rin", ru: "мест", en: "seats", de: "Plätze" })}</span>}
+          {room.branch && <span className="rounded-full bg-[#0b3c4d]/55 px-2.5 py-1 ring-1 ring-white/20 backdrop-blur-sm">{room.branch}</span>}
+          <span className="rounded-full bg-[#0b3c4d]/55 px-2.5 py-1 ring-1 ring-white/20 backdrop-blur-sm">{weekTotal} {tr(locale, { uz: "dars/hafta", ru: "занятий/нед.", en: "lessons/week", de: "Stunden/Woche" })}</span>
+          {room.responsible && (
+            <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full bg-[#0b3c4d]/55 px-2.5 py-1 ring-1 ring-white/20 backdrop-blur-sm">
+              <PersonIcon />
+              <span className="shrink-0 text-white/65">{tr(locale, { uz: "Mas'ul", ru: "Отв.", en: "Lead", de: "Verantw." })}</span>
+              <span className="truncate">{room.responsible}</span>
+            </span>
+          )}
         </div>
-      )}
       </div>
     </section>
   );

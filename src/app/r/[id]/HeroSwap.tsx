@@ -18,7 +18,16 @@ export default function HeroSwap({ room, live, labels, delay = 3000 }: { room: R
     return () => clearTimeout(id);
   }, [hasLive, touched, delay]);
 
-  if (!hasLive) return <div className="mt-4">{room}</div>;
+  const frame = <div aria-hidden className="col-start-1 row-start-1 aspect-[16/10]" />;
+
+  if (!hasLive) {
+    return (
+      <div className="mt-4 grid [&>*>*]:h-full">
+        {frame}
+        <div className="col-start-1 row-start-1">{room}</div>
+      </div>
+    );
+  }
 
   const pick = (v: boolean) => {
     setTouched(true);
@@ -42,6 +51,7 @@ export default function HeroSwap({ room, live, labels, delay = 3000 }: { room: R
       }}
     >
       <div className="grid [&>*>*]:h-full" onClick={() => pick(!showLive)}>
+        {frame}
         <div className={face(!showLive, "left")} aria-hidden={showLive}>{room}</div>
         <div className={face(showLive, "right")} aria-hidden={!showLive}>{live}</div>
       </div>
