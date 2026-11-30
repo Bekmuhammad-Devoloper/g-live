@@ -82,31 +82,66 @@ function DayTimeline({ lessons, now, locale }: { lessons: RoomLesson[]; now: Roo
   const hours: number[] = [];
   for (let h = from / 60; h <= to / 60; h += 2) hours.push(h);
   const nowInside = now.min >= from && now.min <= to;
+  const busyMin = lessons.reduce((n, l) => n + (l.endMin - l.startMin), 0);
+  const label = tr(locale, { uz: "Bugungi bandlik", ru: "Занятость сегодня", en: "Today's occupancy", de: "Belegung heute" });
+  const gridHours: number[] = [];
+  for (let h = from / 60 + 1; h < to / 60; h++) gridHours.push(h);
   return (
-    <div className="mt-3 rounded-2xl bg-white p-3.5 shadow-sm dark:bg-slate-900" aria-label={tr(locale, { uz: "Bugungi bandlik", ru: "Занятость сегодня", en: "Today's occupancy", de: "Belegung heute" })}>
-      <div className="relative h-7 rounded-lg bg-slate-100 dark:bg-slate-800">
-        {lessons.map((l, i) => {
-          const done = l.endMin <= now.min;
-          const live = l.startMin <= now.min && now.min < l.endMin;
-          return (
-            <div
-              key={i}
-              className={`absolute inset-y-0 rounded-lg ${live ? "bg-emerald-500" : done ? "bg-slate-300 dark:bg-slate-600" : "bg-[#0e7490]"}`}
-              style={{ left: `${pct(l.startMin)}%`, width: `${Math.max(pct(l.endMin) - pct(l.startMin), 1.5)}%` }}
-              title={`${l.start}–${l.end} · ${l.group}`}
-            />
-          );
-        })}
+    <div className="mt-3 rounded-2xl bg-white p-4 shadow-sm dark:bg-slate-900" aria-label={label}>
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-[12px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">{label}</span>
+        <span className="text-[12px] font-semibold tabular-nums text-slate-400">
+          {dur(busyMin, locale)} {tr(locale, { uz: "band", ru: "занято", en: "busy", de: "belegt" })}
+        </span>
+      </div>
+
+      {/* tepada «hozir» vaqti uchun joy */}
+      <div className="relative mt-3 pt-6">
         {nowInside && (
-          <div className="absolute -inset-y-1 w-0.5 rounded-full bg-rose-500" style={{ left: `${pct(now.min)}%` }}>
-            <span className="absolute -top-1 left-1/2 h-2 w-2 -translate-x-1/2 rounded-full bg-rose-500" />
-          </div>
+          <span
+            className="absolute top-0 z-10 -translate-x-1/2 rounded-md bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-white shadow-sm"
+            style={{ left: `clamp(18px, ${pct(now.min)}%, calc(100% - 18px))` }}
+          >
+            {now.clock}
+          </span>
+        )}
+        <div className="relative h-11 overflow-hidden rounded-xl bg-slate-100 dark:bg-slate-800">
+          {gridHours.map((h) => (
+            <span key={h} className="absolute inset-y-0 w-px bg-slate-200/80 dark:bg-slate-700/60" style={{ left: `${pct(h * 60)}%` }} />
+          ))}
+          {lessons.map((l, i) => {
+            const done = l.endMin <= now.min;
+            const live = l.startMin <= now.min && now.min < l.endMin;
+            const width = pct(l.endMin) - pct(l.startMin);
+            return (
+              <div
+                key={i}
+                className={`absolute inset-y-1 flex items-center overflow-hidden rounded-lg px-2 ${live ? "bg-emerald-500 text-white shadow-sm" : done ? "bg-slate-300 text-slate-600 dark:bg-slate-600 dark:text-slate-200" : "bg-gradient-to-b from-[#1186a6] to-[#0e7490] text-white shadow-sm"}`}
+                // qo'shni darslar bir-biriga yopishmasin: har tomondan 2px bo'shliq
+                style={{ left: `calc(${pct(l.startMin)}% + 2px)`, width: `calc(${Math.max(width, 1.5)}% - 4px)` }}
+                title={`${l.start}–${l.end} · ${l.group}`}
+              >
+                {width >= 9 && <span className="truncate text-[11px] font-bold tabular-nums">{l.start}</span>}
+              </div>
+            );
+          })}
+        </div>
+        {nowInside && (
+          <div className="pointer-events-none absolute bottom-0 top-5 w-0.5 -translate-x-1/2 rounded-full bg-rose-500" style={{ left: `${pct(now.min)}%` }} />
         )}
       </div>
+
       <div className="relative mt-1.5 h-4 text-[10px] font-semibold tabular-nums text-slate-400">
         {hours.map((h) => (
-          <span key={h} className="absolute -translate-x-1/2" style={{ left: `${pct(h * 60)}%` }}>{String(h).padStart(2, "0")}</span>
+          <span key={h} className="absolute -translate-x-1/2" style={{ left: `clamp(8px, ${pct(h * 60)}%, calc(100% - 8px))` }}>{String(h).padStart(2, "0")}:00</span>
         ))}
+      </div>
+
+      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-[#0e7490]" />{tr(locale, { uz: "Dars", ru: "Занятие", en: "Class", de: "Stunde" })}</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" />{tr(locale, { uz: "Hozir", ru: "Сейчас", en: "Now", de: "Jetzt" })}</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-slate-300 dark:bg-slate-600" />{tr(locale, { uz: "Tugagan", ru: "Прошло", en: "Done", de: "Vorbei" })}</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-slate-100 ring-1 ring-slate-200 dark:bg-slate-800 dark:ring-slate-700" />{tr(locale, { uz: "Bo'sh", ru: "Свободно", en: "Free", de: "Frei" })}</span>
       </div>
     </div>
   );
