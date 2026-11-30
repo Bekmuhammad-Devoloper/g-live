@@ -98,124 +98,186 @@ function LessonRow({ l, state, locale }: { l: RoomLesson; state: "past" | "now" 
   );
 }
 
-const PAST_HATCH = "repeating-linear-gradient(135deg, rgba(148,163,184,.2) 0 3px, transparent 3px 8px)";
-const BLOCK_TONE = {
-  later: "bg-gradient-to-b from-cyan-500 to-[#0e7490] text-white shadow-[0_6px_14px_-6px_rgba(14,116,144,.85),inset_0_1px_0_rgba(255,255,255,.3)]",
-  live: "bg-gradient-to-b from-emerald-400 to-emerald-600 text-white shadow-[0_6px_16px_-5px_rgba(16,185,129,.9),inset_0_1px_0_rgba(255,255,255,.35)]",
-  done: "bg-slate-300 text-slate-600 dark:bg-[#2b3852] dark:text-slate-300",
+const DIAL = { cx: 130, cy: 124, r: 90, w: 16 };
+const CAP_DEG = ((DIAL.w / 2) / DIAL.r) * (180 / Math.PI);
+
+const polar = (deg: number, r: number) => {
+  const a = (deg * Math.PI) / 180;
+  return { x: DIAL.cx + r * Math.sin(a), y: DIAL.cy - r * Math.cos(a) };
 };
 
-function LoadRing({ value }: { value: number }) {
-  const r = 19, c = 2 * Math.PI * r;
-  const v = Math.min(Math.max(value, 0), 100);
-  return (
-    <div className="relative grid h-[52px] w-[52px] shrink-0 place-items-center">
-      <svg viewBox="0 0 48 48" className="absolute inset-0 h-full w-full -rotate-90">
-        <defs>
-          <linearGradient id="gl-room-load" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#22d3ee" />
-            <stop offset="100%" stopColor="#10b981" />
-          </linearGradient>
-        </defs>
-        <circle cx="24" cy="24" r={r} fill="none" strokeWidth="5" className="stroke-slate-100 dark:stroke-white/[0.07]" />
-        <circle cx="24" cy="24" r={r} fill="none" strokeWidth="5" strokeLinecap="round" stroke="url(#gl-room-load)" strokeDasharray={`${(v / 100) * c} ${c}`} />
-      </svg>
-      <span className="relative text-[12px] font-extrabold tabular-nums text-slate-800 dark:text-slate-100">{v}%</span>
-    </div>
-  );
+const arcPath = (a1: number, a2: number, r = DIAL.r) => {
+  const p = polar(a1, r), q = polar(a2, r);
+  return `M${p.x.toFixed(2)} ${p.y.toFixed(2)}A${r} ${r} 0 ${a2 - a1 > 180 ? 1 : 0} 1 ${q.x.toFixed(2)} ${q.y.toFixed(2)}`;
+};
+
+const hm = (min: number) => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+
+function freeWindows(lessons: RoomLesson[], from: number, to: number): [number, number][] {
+  const out: [number, number][] = [];
+  let cur = from;
+  for (const l of [...lessons].sort((a, b) => a.startMin - b.startMin)) {
+    if (Math.min(l.startMin, to) - cur >= 30) out.push([cur, Math.min(l.startMin, to)]);
+    cur = Math.max(cur, l.endMin);
+  }
+  if (to - cur >= 30) out.push([cur, to]);
+  return out;
 }
 
-function DayTimeline({ lessons, now, locale }: { lessons: RoomLesson[]; now: RoomNow; locale: Locale }) {
+function DayDial({ lessons, now, locale }: { lessons: RoomLesson[]; now: RoomNow; locale: Locale }) {
   if (!lessons.length) return null;
   const from = Math.min(8 * 60, Math.floor(lessons[0].startMin / 60) * 60);
   const to = Math.max(21 * 60, Math.ceil(Math.max(...lessons.map((l) => l.endMin)) / 60) * 60);
-  const pct = (m: number) => ((Math.min(Math.max(m, from), to) - from) / (to - from)) * 100;
-  const hours: number[] = [];
-  for (let h = from / 60; h <= to / 60; h += 2) hours.push(h);
-  const gridHours: number[] = [];
-  for (let h = from / 60 + 1; h < to / 60; h++) gridHours.push(h);
+  const ang = (m: number) => -135 + (270 * (Math.min(Math.max(m, from), to) - from)) / (to - from);
   const nowInside = now.min >= from && now.min <= to;
-  const nowPct = pct(now.min);
+  const nowA = ang(now.min);
   const busyMin = lessons.reduce((n, l) => n + (l.endMin - l.startMin), 0);
   const load = Math.round((busyMin / (to - from)) * 100);
   const n = lessons.length;
+  const hours: number[] = [];
+  for (let h = from / 60; h <= to / 60; h++) hours.push(h);
+  const windows = freeWindows(lessons, from, to).filter(([, e]) => e > now.min).slice(0, 4);
   const label = tr(locale, { uz: "Bugungi bandlik", ru: "Занятость сегодня", en: "Today's occupancy", de: "Belegung heute" });
+  const arc = (l: RoomLesson) => {
+    const a1 = ang(l.startMin) + CAP_DEG + 1, a2 = ang(l.endMin) - CAP_DEG - 1;
+    return a2 > a1 ? [a1, a2] : [(a1 + a2) / 2, (a1 + a2) / 2 + 0.01];
+  };
   const legend: [string, string][] = [
-    ["bg-gradient-to-b from-cyan-500 to-[#0e7490]", tr(locale, { uz: "Dars", ru: "Занятие", en: "Class", de: "Stunde" })],
-    ["bg-gradient-to-b from-emerald-400 to-emerald-600", tr(locale, { uz: "Hozir", ru: "Сейчас", en: "Now", de: "Jetzt" })],
+    ["bg-gradient-to-br from-cyan-400 to-[#0e7490]", tr(locale, { uz: "Dars", ru: "Занятие", en: "Class", de: "Stunde" })],
+    ["bg-gradient-to-br from-emerald-300 to-emerald-600", tr(locale, { uz: "Hozir", ru: "Сейчас", en: "Now", de: "Jetzt" })],
     ["bg-slate-300 dark:bg-[#2b3852]", tr(locale, { uz: "Tugagan", ru: "Прошло", en: "Done", de: "Vorbei" })],
-    ["bg-slate-100 ring-1 ring-inset ring-slate-300 dark:bg-[#0b1426] dark:ring-white/20", tr(locale, { uz: "Bo'sh", ru: "Свободно", en: "Free", de: "Frei" })],
   ];
   return (
     <div className="mt-3 rounded-2xl bg-white p-4 shadow-sm dark:bg-[#121d33] dark:ring-1 dark:ring-white/5" aria-label={label}>
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500">{label}</div>
-          <div className="mt-1.5 flex flex-wrap items-baseline gap-x-1.5">
-            <span className="text-[22px] font-extrabold leading-none tabular-nums text-slate-900 dark:text-white">{dur(busyMin, locale)}</span>
-            <span className="text-[13px] font-semibold text-slate-400">
-              {tr(locale, { uz: "band", ru: "занято", en: "busy", de: "belegt" })} · {tr(locale, { uz: `${n} dars`, ru: `${n} зан.`, en: `${n} ${n === 1 ? "class" : "classes"}`, de: `${n} Std.` })}
-            </span>
-          </div>
-        </div>
-        <LoadRing value={load} />
-      </div>
+      <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500">{label}</div>
 
-      <div className={`relative ${nowInside ? "mt-4 pt-7" : "mt-4"}`}>
-        {nowInside && (
-          <>
-            <span
-              className="absolute top-0 z-20 -translate-x-1/2 rounded-full bg-gradient-to-b from-rose-400 to-rose-600 px-2 py-[3px] text-[10px] font-bold leading-none tabular-nums text-white shadow-[0_4px_10px_-2px_rgba(225,29,72,.6)]"
-              style={{ left: `clamp(22px, ${nowPct}%, calc(100% - 22px))` }}
-            >
-              {now.clock}
-            </span>
-            <span className="absolute top-4 h-3 w-0.5 -translate-x-1/2 rounded-full bg-rose-500" style={{ left: `${nowPct}%` }} />
-          </>
-        )}
-        <div className="relative h-12 overflow-hidden rounded-xl bg-slate-100 ring-1 ring-inset ring-slate-200/80 dark:bg-[#0b1426] dark:ring-white/[0.06]">
-          {now.min > from && <div className="absolute inset-y-0 left-0" style={{ width: `${nowPct}%`, backgroundImage: PAST_HATCH }} />}
-          {gridHours.map((h) => (
-            <span key={h} className={`absolute inset-y-0 w-px ${(h * 60 - from) % 120 === 0 ? "bg-slate-300/80 dark:bg-white/[0.09]" : "bg-slate-200/70 dark:bg-white/[0.04]"}`} style={{ left: `${pct(h * 60)}%` }} />
-          ))}
-          {nowInside && <span className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,.75)]" style={{ left: `${nowPct}%` }} />}
-          {lessons.map((l, i) => {
-            const done = l.endMin <= now.min;
-            const live = !done && l.startMin <= now.min;
-            const width = pct(l.endMin) - pct(l.startMin);
-            const progress = live ? ((now.min - l.startMin) / (l.endMin - l.startMin)) * 100 : 0;
+      <svg viewBox="0 0 260 222" className="mx-auto mt-1 block w-full max-w-[280px]" role="img" aria-label={`${label}: ${load}%`}>
+        <defs>
+          <linearGradient id="gl-dial-later" gradientUnits="userSpaceOnUse" x1="40" y1="20" x2="220" y2="210">
+            <stop offset="0%" stopColor="#22d3ee" />
+            <stop offset="100%" stopColor="#0891b2" />
+          </linearGradient>
+          <linearGradient id="gl-dial-live" gradientUnits="userSpaceOnUse" x1="40" y1="20" x2="220" y2="210">
+            <stop offset="0%" stopColor="#34d399" />
+            <stop offset="100%" stopColor="#059669" />
+          </linearGradient>
+          <linearGradient id="gl-dial-now" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#fb7185" />
+            <stop offset="100%" stopColor="#e11d48" />
+          </linearGradient>
+        </defs>
+
+        <path d={arcPath(-135, 135)} fill="none" strokeWidth={DIAL.w} strokeLinecap="round" className="stroke-slate-100 dark:stroke-[#0b1426]" />
+        <path d={arcPath(-135, 135, 72)} fill="none" strokeWidth={3} strokeLinecap="round" className="stroke-slate-100 dark:stroke-white/[0.05]" />
+        {now.min > from && <path d={arcPath(-135, Math.max(nowA, -134.9), 72)} fill="none" strokeWidth={3} strokeLinecap="round" className="stroke-rose-300 dark:stroke-rose-500/50" />}
+
+        {hours.map((h) => {
+          const a = ang(h * 60);
+          const major = (h * 60 - from) % 120 === 0;
+          const p = polar(a, 101), q = polar(a, major ? 107 : 104), t = polar(a, 117);
+          return (
+            <g key={h}>
+              <line x1={p.x} y1={p.y} x2={q.x} y2={q.y} strokeWidth={major ? 1.6 : 1} strokeLinecap="round" className={major ? "stroke-slate-300 dark:stroke-slate-600" : "stroke-slate-200 dark:stroke-slate-700"} />
+              {major && (
+                <text x={t.x} y={t.y} textAnchor="middle" dominantBaseline="central" className="fill-slate-400 text-[10px] font-semibold tabular-nums dark:fill-slate-500">
+                  {String(h).padStart(2, "0")}
+                </text>
+              )}
+            </g>
+          );
+        })}
+
+        {lessons.map((l, i) => {
+          const done = l.endMin <= now.min;
+          const live = !done && l.startMin <= now.min;
+          const [a1, a2] = arc(l);
+          const title = <title>{`${l.start}–${l.end} · ${l.group}`}</title>;
+          if (live) {
+            const mid = Math.min(Math.max(nowA, a1), a2);
             return (
-              <div
-                key={i}
-                className={`absolute inset-y-1.5 flex items-center justify-center overflow-hidden rounded-lg [container-type:inline-size] ${BLOCK_TONE[live ? "live" : done ? "done" : "later"]}`}
-                style={{ left: `calc(${pct(l.startMin)}% + 2px)`, width: `calc(${Math.max(width, 1.5)}% - 4px)` }}
-                title={`${l.start}–${l.end} · ${l.group}`}
-              >
-                {live && <span className="absolute inset-y-0 left-0 bg-white/25" style={{ width: `${progress}%` }} />}
-                <span className={`relative hidden whitespace-nowrap ${done ? "" : "[text-shadow:0_1px_1px_rgba(0,0,0,.18)]"} text-[10px] font-bold tabular-nums tracking-tight [@container(min-width:27px)]:block [@container(min-width:33px)]:text-[11px] [@container(min-width:33px)]:tracking-normal`}>{l.start}</span>
-              </div>
+              <g key={i} className="drop-shadow-[0_0_6px_rgba(16,185,129,.55)]">
+                {title}
+                <path d={arcPath(a1, a2)} fill="none" strokeWidth={DIAL.w} strokeLinecap="round" stroke="url(#gl-dial-live)" opacity={0.4} />
+                <path d={arcPath(a1, Math.max(mid, a1 + 0.01))} fill="none" strokeWidth={DIAL.w} strokeLinecap="round" stroke="url(#gl-dial-live)" />
+              </g>
             );
-          })}
-        </div>
+          }
+          return (
+            <path key={i} d={arcPath(a1, a2)} fill="none" strokeWidth={DIAL.w} strokeLinecap="round" stroke={done ? undefined : "url(#gl-dial-later)"} className={done ? "stroke-slate-300 dark:stroke-[#2b3852]" : ""}>
+              {title}
+            </path>
+          );
+        })}
+
+        {nowInside && (() => {
+          const p = polar(nowA, 72), q = polar(nowA, 105);
+          return (
+            <g className="drop-shadow-[0_0_4px_rgba(244,63,94,.6)]">
+              <line x1={p.x} y1={p.y} x2={q.x} y2={q.y} strokeWidth={2.5} strokeLinecap="round" className="stroke-rose-500" />
+              <circle cx={p.x} cy={p.y} r={4.5} strokeWidth={2} className="fill-rose-500 stroke-white dark:stroke-[#121d33]" />
+            </g>
+          );
+        })()}
+
+        <text x={DIAL.cx} y={DIAL.cy - 8} textAnchor="middle" dominantBaseline="central" className="fill-slate-900 text-[40px] font-extrabold tabular-nums tracking-tight dark:fill-white">
+          {load}<tspan className="fill-slate-400 text-[20px] font-bold dark:fill-slate-500">%</tspan>
+        </text>
+        <text x={DIAL.cx} y={DIAL.cy + 22} textAnchor="middle" dominantBaseline="central" className="fill-slate-600 text-[12px] font-bold dark:fill-slate-300">
+          {dur(busyMin, locale)} {tr(locale, { uz: "band", ru: "занято", en: "busy", de: "belegt" })}
+        </text>
+        <text x={DIAL.cx} y={DIAL.cy + 39} textAnchor="middle" dominantBaseline="central" className="fill-slate-400 text-[11px] font-semibold dark:fill-slate-500">
+          {tr(locale, { uz: `${n} ta dars`, ru: `занятий: ${n}`, en: `${n} ${n === 1 ? "class" : "classes"}`, de: `${n} Std.` })}
+        </text>
+
         {nowInside && (
-          <span className="absolute -bottom-1 h-2 w-2 -translate-x-1/2 rounded-full bg-rose-500 ring-2 ring-white dark:ring-[#121d33]" style={{ left: `${nowPct}%` }} />
+          <g>
+            <rect x={DIAL.cx - 30} y={190} width={60} height={22} rx={11} fill="url(#gl-dial-now)" />
+            <text x={DIAL.cx} y={201} textAnchor="middle" dominantBaseline="central" className="fill-white text-[11px] font-bold tabular-nums">
+              {now.clock}
+            </text>
+          </g>
         )}
-      </div>
+      </svg>
 
-      <div className="relative mt-2.5 h-4 text-[10px] font-semibold tabular-nums text-slate-400 dark:text-slate-500">
-        {hours.map((h) => (
-          <span key={h} className="absolute -translate-x-1/2" style={{ left: `clamp(8px, ${pct(h * 60)}%, calc(100% - 8px))` }}><span className="min-[400px]:hidden">{String(h).padStart(2, "0")}</span><span className="hidden min-[400px]:inline">{String(h).padStart(2, "0")}:00</span></span>
-        ))}
-      </div>
-
-      <div className="mt-3 flex flex-wrap gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+      <div className="mt-1 flex flex-wrap justify-center gap-x-4 gap-y-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
         {legend.map(([tone, text]) => (
-          <span key={text} className="inline-flex items-center gap-1.5 rounded-full bg-slate-50 py-1 pl-1.5 pr-2.5 ring-1 ring-inset ring-slate-200/80 dark:bg-white/[0.04] dark:ring-white/[0.06]">
+          <span key={text} className="inline-flex items-center gap-1.5">
             <span className={`h-2.5 w-2.5 rounded-full ${tone}`} />
             {text}
           </span>
         ))}
       </div>
+
+      {now.min < to && (
+        <div className="mt-4 border-t border-slate-100 pt-3 dark:border-white/5">
+          <div className="mb-2 text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500">
+            {tr(locale, { uz: "Bo'sh vaqtlar", ru: "Свободное время", en: "Free slots", de: "Freie Zeiten" })}
+          </div>
+          {windows.length ? (
+            <div className="flex flex-wrap gap-1.5">
+              {windows.map(([s, e]) => {
+                const cur = s <= now.min;
+                return (
+                  <span
+                    key={s}
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[12px] font-bold tabular-nums ${cur ? "bg-gradient-to-br from-emerald-400 to-emerald-600 text-white shadow-[0_6px_14px_-6px_rgba(16,185,129,.8)]" : "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/20"}`}
+                  >
+                    {cur && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" />}
+                    {cur
+                      ? tr(locale, { uz: `${hm(e)} gacha`, ru: `до ${hm(e)}`, en: `until ${hm(e)}`, de: `bis ${hm(e)}` })
+                      : `${hm(s)}–${hm(e)}`}
+                    <span className="font-semibold opacity-70">{dur(e - Math.max(s, now.min), locale)}</span>
+                  </span>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="text-[13px] font-medium text-slate-400">
+              {tr(locale, { uz: "Bugun bo'sh vaqt qolmadi", ru: "Сегодня свободного времени больше нет", en: "No free time left today", de: "Heute keine freie Zeit mehr" })}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -345,7 +407,7 @@ export default function RoomView({ room, locale, now, logo, brandName }: { room:
         </section>
 
         <StatusCard current={current} next={next} laterDay={laterDay} now={now} locale={locale} />
-        <DayTimeline lessons={today} now={now} locale={locale} />
+        <DayDial lessons={today} now={now} locale={locale} />
 
         <h2 className="mb-2 mt-6 px-1 text-[13px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
           {tr(locale, { uz: "Bugungi darslar", ru: "Занятия сегодня", en: "Today's classes", de: "Heutige Stunden" })} · {today.length}
