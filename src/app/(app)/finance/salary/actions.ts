@@ -149,6 +149,7 @@ export async function publishSalaries(period: string): Promise<PublishResponse> 
   const { year, month } = p;
 
   const result = await computeSalaries({ year, month, branchId: s.branchId });
+  if (!result.finished) return { error: "not_finished" };
   let count = 0;
   let skipped = 0;
   for (const t of result.teachers) {

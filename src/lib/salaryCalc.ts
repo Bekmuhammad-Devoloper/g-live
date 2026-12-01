@@ -77,6 +77,7 @@ export interface TeacherSalaryCalc {
 export interface SalaryCalcResult {
   year: number;
   month: number;
+  finished: boolean;
   periodStart: string;
   periodEnd: string;
   total: number;
@@ -93,6 +94,7 @@ export async function computeSalaries(opts: { year: number; month: number; branc
   const { year, month, branchId } = opts;
   const monthStart = new Date(year, month - 1, 1);
   const monthEnd = new Date(year, month, 1);
+  const finished = Date.now() >= monthEnd.getTime();
   const bw = branchId ? { branchId } : {};
 
   const [rules, settings, defaultFee, groups, branchTeachers] = await Promise.all([
@@ -165,7 +167,7 @@ export async function computeSalaries(opts: { year: number; month: number; branc
     lessonIds.length && studentIds.length
       ? prisma.attendance.findMany({ where: { lessonId: { in: lessonIds }, studentId: { in: studentIds } }, select: { lessonId: true, studentId: true, status: true, confirmed: true } })
       : Promise.resolve([]),
-    monthPaymentShares(studentIds, monthStart),
+    finished ? monthPaymentShares(studentIds, monthStart) : Promise.resolve(new Map<string, { paid: number; discount: number }>()),
     studentIds.length
       ? prisma.groupStudent.findMany({
           where: { studentId: { in: studentIds }, joinedAt: { lt: monthEnd }, OR: [{ leftAt: null }, { leftAt: { gte: monthStart } }] },
@@ -311,7 +313,7 @@ export async function computeSalaries(opts: { year: number; month: number; branc
 
   out.sort((a, b) => a.teacherName.localeCompare(b.teacherName));
   return {
-    year, month,
+    year, month, finished,
     periodStart: ymd(monthStart),
     periodEnd: ymd(new Date(year, month, 0)),
     total: out.reduce((a, t) => a + t.total, 0),

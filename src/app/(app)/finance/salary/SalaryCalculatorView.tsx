@@ -438,7 +438,8 @@ function CalcSection({ period, canManage, locale }: { period: string; canManage:
         title: tr(locale, { uz: "Profillarga chiqarildi", ru: "Отправлено в профили", en: "Published to profiles", de: "In Profilen veröffentlicht" }),
         message: tr(locale, { uz: `${r.count} o'qituvchi uchun maosh yozildi — jami ${formatMoney(r.total ?? 0, locale)}.`, ru: `Зарплата записана для ${r.count} преподавателей — всего ${formatMoney(r.total ?? 0, locale)}.`, en: `Salary written for ${r.count} teachers — total ${formatMoney(r.total ?? 0, locale)}.`, de: `Gehalt für ${r.count} Lehrer gespeichert — insgesamt ${formatMoney(r.total ?? 0, locale)}.` }) + skipped,
       });
-    } else setMsg({ ok: false, text: tr(locale, { uz: "Ruxsat yo'q yoki davr noto'g'ri.", ru: "Нет доступа или неверный период.", en: "No permission or invalid period.", de: "Keine Berechtigung oder ungültiger Zeitraum." }) });
+    } else if (r.error === "not_finished") setMsg({ ok: false, text: tr(locale, { uz: "Oy hali tugamagan — maoshni oy tugagach chiqarish mumkin.", ru: "Месяц ещё не закончился — зарплату можно выдать после его окончания.", en: "The month has not ended yet — salaries can be published after it ends.", de: "Der Monat ist noch nicht vorbei — Gehälter können erst danach veröffentlicht werden." }) });
+    else setMsg({ ok: false, text: tr(locale, { uz: "Ruxsat yo'q yoki davr noto'g'ri.", ru: "Нет доступа или неверный период.", en: "No permission or invalid period.", de: "Keine Berechtigung oder ungültiger Zeitraum." }) });
   });
 
   const exportXlsx = async () => {
@@ -477,7 +478,7 @@ function CalcSection({ period, canManage, locale }: { period: string; canManage:
           {calcPending ? tr(locale, { uz: "Hisoblanmoqda...", ru: "Расчёт...", en: "Calculating...", de: "Wird berechnet..." }) : tr(locale, { uz: "Hisoblang", ru: "Рассчитать", en: "Calculate", de: "Berechnen" })}
         </button>
         {canManage && (
-          <button onClick={publish} disabled={!fresh || pubPending} className="h-11 rounded-lg bg-emerald-500 px-7 text-sm font-semibold text-white transition hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-50">
+          <button onClick={publish} disabled={!fresh || !result?.finished || pubPending} className="h-11 rounded-lg bg-emerald-500 px-7 text-sm font-semibold text-white transition hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-50">
             {pubPending ? "..." : tr(locale, { uz: "O'qituvchilar profilida ko'rsatish", ru: "Показать в профилях преподавателей", en: "Show in teacher profiles", de: "In Lehrerprofilen anzeigen" })}
           </button>
         )}
@@ -497,6 +498,16 @@ function CalcSection({ period, canManage, locale }: { period: string; canManage:
               <Icon name="download" className="h-4 w-4" /> Excel
             </button>
           </div>
+          {!result.finished && (
+            <p className="border-b border-amber-200/70 bg-amber-50 px-5 py-3 text-sm font-medium text-amber-800 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-200">
+              {tr(locale, {
+                uz: "Oy hali tugamagan — bu dastlabki hisob. O'quvchi to'lovlaridan foiz oy tugab, darslar o'tilgach qo'shiladi; maoshni shundan keyin chiqarish mumkin.",
+                ru: "Месяц ещё не закончился — это предварительный расчёт. Процент от оплат учеников добавится после окончания месяца и проведения уроков; выдать зарплату можно после этого.",
+                en: "The month has not ended yet — this is a preliminary calculation. The percentage of student payments is added once the month ends and its lessons are taught; salaries can be published after that.",
+                de: "Der Monat ist noch nicht vorbei — dies ist eine vorläufige Berechnung. Der Anteil der Schülerzahlungen wird nach Monatsende und den Unterrichtsstunden hinzugefügt; danach können Gehälter veröffentlicht werden.",
+              })}
+            </p>
+          )}
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-slate-200/70 bg-slate-50/60 text-[12px] font-semibold text-slate-600 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-300">
