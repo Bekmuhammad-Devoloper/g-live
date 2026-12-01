@@ -357,7 +357,11 @@ function DelRule({ id, locale }: { id: string; locale: Locale }) {
   );
 }
 
-function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
+function Modal({ title, onClose, children, wide, locale = "uz" }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean; locale?: Locale }) {
+  const [full, setFull] = useState(false);
+  const fullLabel = full
+    ? tr(locale, { uz: "Kichraytirish", ru: "Свернуть", en: "Exit full screen", de: "Verkleinern" })
+    : tr(locale, { uz: "To'liq ekran", ru: "Во весь экран", en: "Full screen", de: "Vollbild" });
   useEffect(() => {
     const h = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", h);
@@ -366,10 +370,22 @@ function Modal({ title, onClose, children, wide }: { title: string; onClose: () 
   if (typeof document === "undefined") return null;
   return createPortal(
     <div className="animate-dialog-fade fixed inset-0 z-[120] flex justify-end bg-slate-900/50" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className={cn("animate-slide-in-right flex h-full w-full flex-col bg-white shadow-2xl dark:bg-slate-900", wide ? "max-w-[min(1200px,92vw)]" : "max-w-lg")}>
+      <div className={cn("animate-slide-in-right flex h-full w-full flex-col bg-white shadow-2xl dark:bg-slate-900", full ? "max-w-none" : wide ? "max-w-[min(1200px,92vw)]" : "max-w-lg")}>
         <div className="flex shrink-0 items-center justify-between border-b border-slate-200/70 px-5 py-4 dark:border-slate-800">
           <h2 className="text-lg font-semibold text-slate-800 dark:text-slate-100">{title}</h2>
-          <button onClick={onClose} className="grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"><Icon name="close" className="h-4 w-4" /></button>
+          <div className="flex items-center gap-1">
+            {wide && (
+              <button
+                onClick={() => setFull((v) => !v)}
+                title={fullLabel}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                <Icon name={full ? "minimize" : "expand"} className="h-4 w-4" />
+                <span className="hidden sm:inline">{fullLabel}</span>
+              </button>
+            )}
+            <button onClick={onClose} className="grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"><Icon name="close" className="h-4 w-4" /></button>
+          </div>
         </div>
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>
       </div>
@@ -656,7 +672,7 @@ function DetailsModal({ t, result, locale, onClose }: { t: TeacherSalaryCalc; re
   const period = `${dmy(result.periodStart)} — ${dmy(result.periodEnd)}`;
   const th = "px-3 py-3 whitespace-nowrap";
   return (
-    <Modal wide title={tr(locale, { uz: "To'lov hisob-kitobi", ru: "Расчёт оплаты", en: "Payment calculation", de: "Zahlungsberechnung" })} onClose={onClose}>
+    <Modal wide locale={locale} title={tr(locale, { uz: "To'lov hisob-kitobi", ru: "Расчёт оплаты", en: "Payment calculation", de: "Zahlungsberechnung" })} onClose={onClose}>
       <div className="flex flex-wrap items-center justify-between gap-2 px-5 pt-4">
         <p className="text-sm text-slate-600 dark:text-slate-300">
           {tr(locale, { uz: `${t.teacherName} uchun ${period} maosh hisobi`, ru: `Расчёт зарплаты ${t.teacherName} за ${period}`, en: `Salary calculation for ${t.teacherName}, ${period}`, de: `Gehaltsberechnung für ${t.teacherName}, ${period}` })}
