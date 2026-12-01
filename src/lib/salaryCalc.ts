@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "./db";
 import { getSettings } from "./settings";
-import { getDefaultMonthlyFee } from "./debt";
+import { getDefaultMonthlyFee, monthPaymentShares } from "./debt";
 import { ROLES } from "./constants";
 
 export const SALARY_TYPES = [
@@ -161,13 +161,11 @@ export async function computeSalaries(opts: { year: number; month: number; branc
 
   const studentIds = [...new Set(enrollments.map((e) => e.studentId))];
   const lessonIds = lessons.map((l) => l.id);
-  const [attendance, payments, allEnroll] = await Promise.all([
+  const [attendance, paidBy, allEnroll] = await Promise.all([
     lessonIds.length && studentIds.length
       ? prisma.attendance.findMany({ where: { lessonId: { in: lessonIds }, studentId: { in: studentIds } }, select: { lessonId: true, studentId: true, status: true, confirmed: true } })
       : Promise.resolve([]),
-    studentIds.length
-      ? prisma.payment.findMany({ where: { studentId: { in: studentIds }, status: "PAID", createdAt: { gte: monthStart, lt: monthEnd } }, select: { studentId: true, amount: true, discount: true } })
-      : Promise.resolve([]),
+    monthPaymentShares(studentIds, monthStart),
     studentIds.length
       ? prisma.groupStudent.findMany({
           where: { studentId: { in: studentIds }, joinedAt: { lt: monthEnd }, OR: [{ leftAt: null }, { leftAt: { gte: monthStart } }] },
@@ -192,14 +190,6 @@ export async function computeSalaries(opts: { year: number; month: number; branc
       shares.set(sid, new Map(arr.map((x) => [x.groupId, sum > 0 ? x.fee / sum : 1 / arr.length])));
     }
   }
-  const paidBy = new Map<string, { paid: number; discount: number }>();
-  for (const p of payments) {
-    const cur = paidBy.get(p.studentId) ?? { paid: 0, discount: 0 };
-    cur.paid += p.amount;
-    cur.discount += p.discount;
-    paidBy.set(p.studentId, cur);
-  }
-
   const lessonsByGroup = new Map<string, { id: string; startsAt: Date }[]>();
   for (const l of lessons) {
     const arr = lessonsByGroup.get(l.groupId) ?? [];

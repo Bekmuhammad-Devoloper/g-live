@@ -92,6 +92,98 @@ function enrolledWithFee(enr: { joinedAt: Date; leftAt: Date | null; isActive: b
   });
 }
 
+type FeeEnrollment = { joinedAt: Date; leftAt: Date | null; isActive: boolean; group: FeeGroup };
+
+function feeSeries(createdAt: Date, enr: FeeEnrollment[], defaultFee: number, toIdx: number): { since: Date; fees: number[] } {
+  let since = createdAt;
+  for (const e of enr) if (e.joinedAt < since) since = e.joinedAt;
+  const fees: number[] = [];
+  for (let m = monthIndex(since); m <= toIdx; m++) {
+    let monthFee = 0;
+    let inGroup = false;
+    for (const e of enr) {
+      const from = monthIndex(e.joinedAt);
+      const until = e.leftAt ? monthIndex(e.leftAt) : (e.isActive ? Infinity : from);
+      if (m >= from && m <= until) {
+        inGroup = true;
+        monthFee += enrollmentMonthFee(e.group, e.joinedAt, m);
+      }
+    }
+    fees.push(inGroup && monthFee > 0 ? monthFee : inGroup && enrolledWithFee(enr, m) ? 0 : defaultFee);
+  }
+  return { since, fees };
+}
+
+export async function monthPaymentShares(studentIds: string[], month: Date): Promise<Map<string, { paid: number; discount: number }>> {
+  const out = new Map<string, { paid: number; discount: number }>();
+  if (studentIds.length === 0) return out;
+  const mIdx = monthIndex(month);
+  const monthStart = new Date(month.getFullYear(), month.getMonth(), 1);
+  const monthEnd = new Date(month.getFullYear(), month.getMonth() + 1, 1);
+
+  const [students, enrollments, payments, defaultFee] = await Promise.all([
+    prisma.student.findMany({ where: { id: { in: studentIds } }, select: { id: true, createdAt: true } }),
+    prisma.groupStudent.findMany({
+      where: { studentId: { in: studentIds } },
+      select: { studentId: true, joinedAt: true, leftAt: true, isActive: true, group: { select: FEE_GROUP_SELECT } },
+    }),
+    prisma.payment.findMany({
+      where: { studentId: { in: studentIds }, status: { in: ["PAID", "PENDING", "ADJUST"] }, createdAt: { lt: monthEnd } },
+      select: { studentId: true, amount: true, status: true, discount: true, createdAt: true },
+    }),
+    getDefaultMonthlyFee(),
+  ]);
+
+  const enrBy = new Map<string, FeeEnrollment[]>();
+  for (const e of enrollments) {
+    const arr = enrBy.get(e.studentId) ?? [];
+    arr.push(e);
+    enrBy.set(e.studentId, arr);
+  }
+  const payBy = new Map<string, typeof payments>();
+  for (const p of payments) {
+    const arr = payBy.get(p.studentId) ?? [];
+    arr.push(p);
+    payBy.set(p.studentId, arr);
+  }
+
+  for (const st of students) {
+    const { since, fees } = feeSeries(st.createdAt, enrBy.get(st.id) ?? [], defaultFee, mIdx);
+    const sinceIdx = monthIndex(since);
+    let accruedBefore = 0, accruedNow = 0;
+    fees.forEach((f, i) => {
+      if (sinceIdx + i < mIdx) accruedBefore += f;
+      accruedNow += f;
+    });
+    let coverBefore = 0, coverNow = 0, manualBefore = 0, manualNow = 0, paidNow = 0, discountNow = 0, paidInMonth = 0, discountInMonth = 0;
+    for (const p of payBy.get(st.id) ?? []) {
+      const before = p.createdAt < monthStart;
+      if (p.status === "PAID") {
+        coverNow += p.amount + p.discount;
+        paidNow += p.amount;
+        discountNow += p.discount;
+        if (before) coverBefore += p.amount + p.discount;
+        else { paidInMonth += p.amount; discountInMonth += p.discount; }
+      } else {
+        manualNow += p.amount;
+        if (before) manualBefore += p.amount;
+      }
+    }
+    const owedNow = accruedNow + manualNow;
+    if (owedNow <= 0) {
+      out.set(st.id, { paid: paidInMonth, discount: discountInMonth });
+      continue;
+    }
+    const earnedBefore = Math.max(0, Math.min(coverBefore, accruedBefore + manualBefore));
+    const earnedNow = Math.max(0, Math.min(coverNow, owedNow));
+    const delta = Math.max(0, earnedNow - earnedBefore);
+    const paid = paidNow + discountNow > 0 ? (delta * paidNow) / (paidNow + discountNow) : 0;
+    out.set(st.id, { paid, discount: delta - paid });
+  }
+  for (const id of studentIds) if (!out.has(id)) out.set(id, { paid: 0, discount: 0 });
+  return out;
+}
+
 export async function computeDebts(
   studentIds: string[],
   now = new Date(),
@@ -133,32 +225,10 @@ export async function computeDebts(
   const feesByStudent = new Map<string, number[]>();
 
   for (const st of students) {
-    const enr = byStudent.get(st.id) ?? [];
-    let since = st.createdAt;
-    for (const e of enr) if (e.joinedAt < since) since = e.joinedAt;
-
-    let accrued = 0;
-    let months = 0;
-    const fees: number[] = [];
-    for (let m = monthIndex(since); m <= nowIdx; m++) {
-      months++;
-      let monthFee = 0;
-      let inGroup = false;
-      for (const e of enr) {
-        const from = monthIndex(e.joinedAt);
-        const until = e.leftAt ? monthIndex(e.leftAt) : (e.isActive ? Infinity : from);
-        if (m >= from && m <= until) {
-          inGroup = true;
-          monthFee += enrollmentMonthFee(e.group, e.joinedAt, m);
-        }
-      }
-      const fee = inGroup && monthFee > 0 ? monthFee : inGroup && enrolledWithFee(enr, m) ? 0 : defaultFee;
-      accrued += fee;
-      fees.push(fee);
-    }
-
+    const { since, fees } = feeSeries(st.createdAt, byStudent.get(st.id) ?? [], defaultFee, nowIdx);
+    const accrued = fees.reduce((a, f) => a + f, 0);
     feesByStudent.set(st.id, fees);
-    out.set(st.id, { ...EMPTY, accrued, months, since });
+    out.set(st.id, { ...EMPTY, accrued, months: fees.length, since });
   }
 
   for (const id of studentIds) if (!out.has(id)) out.set(id, { ...EMPTY });
