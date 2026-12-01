@@ -145,7 +145,8 @@ export default function StudentProfile({
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Tile icon="layers" tone="#6366f1" label={L("Guruhlar", "Группы", "Groups", "Gruppen")} value={String(st.groups.filter((g) => g.isActive).length)} />
-        <Tile icon="wallet" tone="#10b981" label={L("To'langan", "Оплачено", "Paid", "Bezahlt")} value={formatMoney(st.paid, locale)} small />
+        <Tile icon="wallet" tone="#10b981" label={L("Jami to'langan", "Всего оплачено", "Total paid", "Insgesamt bezahlt")} value={formatMoney(debtInfo.paid, locale)}
+          hint={debtInfo.credit > 0 ? `${L("Balansda", "На балансе", "On balance", "Guthaben")}: ${formatMoney(debtInfo.credit, locale)}` : undefined} small />
         <Tile
           icon="alert"
           tone={DEBT_HEX[debtTone(st.debt, debtInfo.overdueMonths, debtInfo.credit)]}

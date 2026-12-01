@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "./db";
 import { getSettings } from "./settings";
-import { getDefaultMonthlyFee, monthPaymentShares } from "./debt";
+import { getDefaultMonthlyFee, monthPaymentShares, enrollmentMonthFee, FEE_GROUP_SELECT } from "./debt";
 import { ROLES } from "./constants";
 
 export const SALARY_TYPES = [
@@ -83,6 +83,7 @@ export interface SalaryCalcResult {
   periodEnd: string;
   total: number;
   teachers: TeacherSalaryCalc[];
+  missingRules: { teacherId: string; teacherName: string; students: number }[];
 }
 
 type RuleRow = { id: string; scope: string; amountType: string; amount: number; isDefault: boolean; targetId: string | null; groupId: string | null };
@@ -172,7 +173,7 @@ export async function computeSalaries(opts: { year: number; month: number; branc
     studentIds.length
       ? prisma.groupStudent.findMany({
           where: { studentId: { in: studentIds }, joinedAt: { lt: monthEnd }, OR: [{ leftAt: null }, { leftAt: { gte: monthStart } }] },
-          select: { studentId: true, groupId: true, joinedAt: true, leftAt: true, isActive: true, group: { select: { monthlyFee: true, program: { select: { monthlyFee: true } } } } },
+          select: { studentId: true, groupId: true, joinedAt: true, leftAt: true, isActive: true, group: { select: FEE_GROUP_SELECT } },
         })
       : Promise.resolve([]),
   ]);
@@ -180,12 +181,13 @@ export async function computeSalaries(opts: { year: number; month: number; branc
   const feeOf = (g: { monthlyFee: number | null; program: { monthlyFee: number | null } }) => g.monthlyFee ?? g.program.monthlyFee ?? defaultFee;
 
   const shares = new Map<string, Map<string, number>>();
+  const monthIdx = monthStart.getFullYear() * 12 + monthStart.getMonth();
   {
     const byStudent = new Map<string, { groupId: string; fee: number }[]>();
     for (const e of allEnroll) {
       if (!e.isActive && !e.leftAt && e.joinedAt < monthStart) continue;
       const arr = byStudent.get(e.studentId) ?? [];
-      if (!arr.some((x) => x.groupId === e.groupId)) arr.push({ groupId: e.groupId, fee: feeOf(e.group) });
+      if (!arr.some((x) => x.groupId === e.groupId)) arr.push({ groupId: e.groupId, fee: (e.group.monthlyFee ?? e.group.program.monthlyFee ?? 0) > 0 ? enrollmentMonthFee(e.group, e.joinedAt, monthIdx) : feeOf(e.group) });
       byStudent.set(e.studentId, arr);
     }
     for (const [sid, arr] of byStudent) {
@@ -217,6 +219,7 @@ export async function computeSalaries(opts: { year: number; month: number; branc
 
   const attendanceLinked = settings.belongs_to_attendance || settings.get_only_came_attendance;
   const out: TeacherSalaryCalc[] = [];
+  const noRule = new Map<string, Set<string>>();
 
   for (const tid of teacherIds) {
     const tGroups = groups.filter((g) => g.teacherId === tid);
@@ -272,6 +275,11 @@ export async function computeSalaries(opts: { year: number; month: number; branc
         const rule = resolve(tid, g.programId, g.id, e.studentId);
         const type = rule ? normalizeSalaryType(rule.amountType) : null;
         if (rule && type === "fixed") { addFixed(rule, g); continue; }
+        if (!rule) {
+          const set = noRule.get(tid) ?? new Set<string>();
+          set.add(e.studentId);
+          noRule.set(tid, set);
+        }
 
         const share = shares.get(e.studentId)?.get(g.id) ?? 1;
         const pay = paidBy.get(e.studentId) ?? { paid: 0, discount: 0 };
@@ -320,5 +328,8 @@ export async function computeSalaries(opts: { year: number; month: number; branc
     periodEnd: ymd(new Date(year, month, 0)),
     total: out.reduce((a, t) => a + t.total, 0),
     teachers: out,
+    missingRules: [...noRule]
+      .map(([teacherId, set]) => ({ teacherId, teacherName: teacherName.get(teacherId) ?? "—", students: set.size }))
+      .sort((a, b) => a.teacherName.localeCompare(b.teacherName)),
   };
 }

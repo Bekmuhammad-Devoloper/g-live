@@ -8,6 +8,7 @@ import { requireSession } from "@/lib/auth";
 import { canRead, MODULES, canEditFinance } from "@/lib/rbac";
 import { writeAudit } from "@/lib/audit";
 import { setSetting } from "@/lib/settings";
+import { staffBranchWhere } from "@/lib/branchScope";
 import {
   computeSalaries, getSalarySettings, salarySettingKey, SALARY_SETTING_KEYS, SALARY_TYPES,
   type SalaryCalcResult, type SalarySettings,
@@ -128,15 +129,42 @@ function parsePeriod(period: string): { year: number; month: number } | null {
   return { year, month };
 }
 
-export type CalcResponse = { ok?: boolean; error?: string; result?: SalaryCalcResult };
+export type PublishedSalary = {
+  teacherId: string;
+  teacherName: string;
+  fiksa: number;
+  bonus: number;
+  kpi: number;
+  penalty: number;
+  total: number;
+  closed: boolean;
+  updatedAt: string;
+};
+
+export type CalcResponse = { ok?: boolean; error?: string; result?: SalaryCalcResult; published?: PublishedSalary[] };
 
 export async function calculateSalaries(period: string): Promise<CalcResponse> {
   const s = await requireSession();
   if (!canRead(s.role, MODULES.SALARY)) return { error: "forbidden" };
   const p = parsePeriod(period);
   if (!p) return { error: "invalid" };
-  const result = await computeSalaries({ ...p, branchId: s.branchId });
-  return { ok: true, result };
+  const [result, records] = await Promise.all([
+    computeSalaries({ ...p, branchId: s.branchId }),
+    prisma.teacherSalary.findMany({
+      where: { year: p.year, month: p.month, teacher: staffBranchWhere(s) },
+      select: { teacherId: true, fiksa: true, bonus: true, kpi: true, penalty: true, closed: true, updatedAt: true, teacher: { select: { fullName: true } } },
+    }),
+  ]);
+  const published: PublishedSalary[] = records
+    .filter((r) => r.fiksa || r.bonus || r.kpi || r.penalty)
+    .map((r) => ({
+      teacherId: r.teacherId, teacherName: r.teacher.fullName,
+      fiksa: r.fiksa, bonus: r.bonus, kpi: r.kpi, penalty: r.penalty,
+      total: r.fiksa + r.bonus + r.kpi - r.penalty,
+      closed: r.closed, updatedAt: r.updatedAt.toISOString(),
+    }))
+    .sort((a, b) => a.teacherName.localeCompare(b.teacherName));
+  return { ok: true, result, published };
 }
 
 export type PublishResponse = { ok?: boolean; error?: string; count?: number; skipped?: number; total?: number };

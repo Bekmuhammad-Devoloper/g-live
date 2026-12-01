@@ -11,7 +11,7 @@ import { tr } from "@/lib/tr";
 import { Icon } from "../../_components/Icon";
 import MoneyInput from "../../_components/MoneyInput";
 import type { SalaryCalcResult, SalarySettings, SalarySettingKey, TeacherSalaryCalc } from "@/lib/salaryCalc";
-import { saveSalaryRule, deleteSalaryRule, saveSalarySettings, calculateSalaries, publishSalaries, type RuleState } from "./actions";
+import { saveSalaryRule, deleteSalaryRule, saveSalarySettings, calculateSalaries, publishSalaries, type RuleState, type PublishedSalary } from "./actions";
 
 export interface VRule {
   id: string;
@@ -417,6 +417,7 @@ function CalcIcon({ className }: { className?: string }) {
 function CalcSection({ period, canManage, locale }: { period: string; canManage: boolean; locale: Locale }) {
   const [p, setP] = useState(period);
   const [result, setResult] = useState<SalaryCalcResult | null>(null);
+  const [published, setPublished] = useState<PublishedSalary[]>([]);
   const [calcPending, startCalc] = useTransition();
   const [pubPending, startPub] = useTransition();
   const [detail, setDetail] = useState<TeacherSalaryCalc | null>(null);
@@ -426,8 +427,8 @@ function CalcSection({ period, canManage, locale }: { period: string; canManage:
   const calc = () => startCalc(async () => {
     setMsg(null);
     const r = await calculateSalaries(p);
-    if (r.ok && r.result) setResult(r.result);
-    else { setResult(null); setMsg({ ok: false, text: r.error === "invalid" ? tr(locale, { uz: "Davrni tanlang.", ru: "Выберите период.", en: "Select a period.", de: "Wählen Sie einen Zeitraum." }) : tr(locale, { uz: "Ruxsat yo'q.", ru: "Нет доступа.", en: "No permission.", de: "Keine Berechtigung." }) }); }
+    if (r.ok && r.result) { setResult(r.result); setPublished(r.published ?? []); }
+    else { setResult(null); setPublished([]); setMsg({ ok: false, text: r.error === "invalid" ? tr(locale, { uz: "Davrni tanlang.", ru: "Выберите период.", en: "Select a period.", de: "Wählen Sie einen Zeitraum." }) : tr(locale, { uz: "Ruxsat yo'q.", ru: "Нет доступа.", en: "No permission.", de: "Keine Berechtigung." }) }); }
   });
 
   const publish = () => startPub(async () => {
@@ -510,6 +511,29 @@ function CalcSection({ period, canManage, locale }: { period: string; canManage:
               })}
             </p>
           )}
+          {result.missingRules.length > 0 && (
+            <div className="border-b border-rose-200/70 bg-rose-50 px-5 py-3 text-sm text-rose-800 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-200">
+              <p className="font-semibold">
+                {tr(locale, {
+                  uz: `${result.missingRules.length} ta o'qituvchi uchun maosh qoidasi yo'q — ularga maosh hisoblanmadi.`,
+                  ru: `Для ${result.missingRules.length} преподавателей нет правила расчёта — зарплата им не начислена.`,
+                  en: `${result.missingRules.length} teachers have no salary rule — no salary was calculated for them.`,
+                  de: `Für ${result.missingRules.length} Lehrer gibt es keine Gehaltsregel — für sie wurde kein Gehalt berechnet.`,
+                })}
+              </p>
+              <p className="mt-1">
+                {result.missingRules.map((m) => `${m.teacherName} (${m.students})`).join(", ")}
+              </p>
+              <p className="mt-1 text-rose-700/80 dark:text-rose-200/80">
+                {tr(locale, {
+                  uz: "Yuqorida 1-bosqichda standart qoida yoki 2-bosqichda o'qituvchi bo'yicha qoida qo'shing va qayta hisoblang.",
+                  ru: "Добавьте правило по умолчанию (шаг 1) или правило для преподавателя (шаг 2) выше и пересчитайте.",
+                  en: "Add a default rule (step 1) or a per-teacher rule (step 2) above and recalculate.",
+                  de: "Fügen Sie oben eine Standardregel (Schritt 1) oder eine Lehrerregel (Schritt 2) hinzu und berechnen Sie neu.",
+                })}
+              </p>
+            </div>
+          )}
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-slate-200/70 bg-slate-50/60 text-[12px] font-semibold text-slate-600 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-300">
@@ -547,7 +571,83 @@ function CalcSection({ period, canManage, locale }: { period: string; canManage:
         </div>
       )}
 
+      {result && fresh && published.length > 0 && <PublishedTable rows={published} result={result} locale={locale} />}
+
       {detail && result && <DetailsModal t={detail} result={result} locale={locale} onClose={() => setDetail(null)} />}
+    </div>
+  );
+}
+
+function PublishedTable({ rows, result, locale }: { rows: PublishedSalary[]; result: SalaryCalcResult; locale: Locale }) {
+  const calcBy = new Map(result.teachers.map((t) => [t.teacherId, t.total]));
+  const sum = (k: "fiksa" | "bonus" | "kpi" | "penalty" | "total") => rows.reduce((a, r) => a + r[k], 0);
+  const th = "px-5 py-3 whitespace-nowrap";
+  const td = "whitespace-nowrap px-5 py-3 tabular-nums";
+  const monthName = new Date(result.year, result.month - 1, 1).toLocaleDateString(locale === "uz" ? "uz-UZ" : locale, { month: "long", year: "numeric" });
+  return (
+    <div className="overflow-hidden rounded-2xl border border-slate-300 bg-white shadow-card dark:border-slate-600 dark:bg-slate-900">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/70 px-5 py-4 dark:border-slate-800">
+        <h2 className="text-base font-semibold text-slate-700 dark:text-slate-200">
+          {tr(locale, { uz: "O'qituvchilar profiliga chiqarilgan", ru: "Отправлено в профили преподавателей", en: "Published to teacher profiles", de: "In Lehrerprofilen veröffentlicht" })}
+          <span className="ml-2 text-sm font-normal text-slate-400">{monthName}</span>
+        </h2>
+        <Link href={`/salary?year=${result.year}&month=${result.month}`} className="text-sm font-medium text-brand-600 hover:underline dark:text-brand-300">
+          {tr(locale, { uz: "Maosh yozuvlari", ru: "Записи зарплаты", en: "Salary records", de: "Gehaltseinträge" })} →
+        </Link>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[820px] text-left text-sm">
+          <thead className="border-b border-slate-200/70 bg-slate-50/60 text-[12px] font-semibold text-slate-600 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-300">
+            <tr>
+              <th className={th}>{tr(locale, { uz: "O'qituvchi", ru: "Преподаватель", en: "Teacher", de: "Lehrer" })}</th>
+              <th className={th}>{tr(locale, { uz: "Oylik", ru: "Оклад", en: "Salary", de: "Gehalt" })}</th>
+              <th className={th}>{tr(locale, { uz: "Bonus", ru: "Бонус", en: "Bonus", de: "Bonus" })}</th>
+              <th className={th}>KPI</th>
+              <th className={th}>{tr(locale, { uz: "Ushlanma", ru: "Удержание", en: "Deduction", de: "Abzug" })}</th>
+              <th className={th}>{tr(locale, { uz: "Jami", ru: "Итого", en: "Total", de: "Gesamt" })}</th>
+              <th className={th}>{tr(locale, { uz: "Hozirgi hisob", ru: "Текущий расчёт", en: "Current calculation", de: "Aktuelle Berechnung" })}</th>
+              <th className={th}>{tr(locale, { uz: "Holat", ru: "Статус", en: "Status", de: "Status" })}</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            {rows.map((r) => {
+              const now = calcBy.get(r.teacherId) ?? 0;
+              const diff = now !== r.fiksa;
+              return (
+                <tr key={r.teacherId} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                  <td className="px-5 py-3 font-medium text-slate-700 dark:text-slate-200">{r.teacherName}</td>
+                  <td className={cn(td, "text-slate-700 dark:text-slate-200")}>{formatMoney(r.fiksa, locale)}</td>
+                  <td className={cn(td, "text-slate-500")}>{r.bonus ? formatMoney(r.bonus, locale) : "—"}</td>
+                  <td className={cn(td, "text-slate-500")}>{r.kpi ? formatMoney(r.kpi, locale) : "—"}</td>
+                  <td className={cn(td, "text-rose-600 dark:text-rose-400")}>{r.penalty ? formatMoney(r.penalty, locale) : "—"}</td>
+                  <td className={cn(td, "font-semibold text-slate-900 dark:text-slate-100")}>{formatMoney(r.total, locale)}</td>
+                  <td className={cn(td, diff ? "text-amber-600 dark:text-amber-400" : "text-slate-400")}>
+                    {formatMoney(now, locale)}
+                    {diff && <span className="ml-1 text-xs">({tr(locale, { uz: "farq bor", ru: "есть разница", en: "differs", de: "abweichend" })})</span>}
+                  </td>
+                  <td className="whitespace-nowrap px-5 py-3 text-xs">
+                    {r.closed
+                      ? <span className="rounded-md bg-slate-100 px-2 py-1 font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">{tr(locale, { uz: "Yopilgan", ru: "Закрыт", en: "Closed", de: "Abgeschlossen" })}</span>
+                      : <span className="rounded-md bg-emerald-50 px-2 py-1 font-medium text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">{tr(locale, { uz: "Profilda", ru: "В профиле", en: "In profile", de: "Im Profil" })}</span>}
+                    <div className="mt-1 text-slate-400">{dmyTime(r.updatedAt)}</div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+          <tfoot className="border-t border-slate-200 bg-slate-50/60 font-semibold dark:border-slate-700 dark:bg-slate-800/40">
+            <tr>
+              <td className="px-5 py-3 text-slate-700 dark:text-slate-200">{tr(locale, { uz: "Jami", ru: "Итого", en: "Total", de: "Gesamt" })}</td>
+              <td className={td}>{formatMoney(sum("fiksa"), locale)}</td>
+              <td className={td}>{formatMoney(sum("bonus"), locale)}</td>
+              <td className={td}>{formatMoney(sum("kpi"), locale)}</td>
+              <td className={cn(td, "text-rose-600 dark:text-rose-400")}>{formatMoney(sum("penalty"), locale)}</td>
+              <td className={cn(td, "text-slate-900 dark:text-slate-100")}>{formatMoney(sum("total"), locale)}</td>
+              <td colSpan={2} />
+            </tr>
+          </tfoot>
+        </table>
+      </div>
     </div>
   );
 }
