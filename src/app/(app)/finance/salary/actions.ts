@@ -22,7 +22,7 @@ const schema = z.object({
   id: z.string().optional(),
   scope: z.enum(["ALL", "TEACHER", "COURSE", "GROUP", "STUDENT"]),
   amountType: z.enum(SALARY_TYPES),
-  amount: z.coerce.number().int().positive().max(MAX_MONEY),
+  amount: z.coerce.number().int().nonnegative().max(MAX_MONEY),
   targetId: z.string().optional(),
   groupId: z.string().optional(),
 });

@@ -183,7 +183,7 @@ function AmountField({ type, setType, defaultAmount, locale }: { type: string; s
       <div className="flex gap-2">
         {isPercent(type) ? (
           <div className="relative w-full">
-            <input key="pct" name="amount" type="number" min={1} max={100} step={1} required defaultValue={defaultAmount ?? ""} placeholder="0" className={cn(inp, "pr-8")} />
+            <input key="pct" name="amount" type="number" min={0} max={100} step={1} required defaultValue={defaultAmount ?? ""} placeholder="0" className={cn(inp, "pr-8")} />
             <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-slate-400">%</span>
           </div>
         ) : (

@@ -14,6 +14,7 @@ import { StudentDetailModal, EditModal, type VStudent } from "../StudentsView";
 import { debtTone, debtMonthsLabel, DEBT_HEX } from "@/lib/debtTone";
 import { StudentAttendanceJournal } from "./StudentAttendanceJournal";
 import type { StudentJournal } from "./journal";
+import type { PaymentMonths } from "@/lib/debt";
 
 export interface DebtInfo {
   accrued: number; paid: number; manual: number; debt: number; credit: number; months: number; since: string | null;
@@ -32,6 +33,7 @@ export interface SProfile {
   paid: number; debt: number; attendancePct: number | null; lessonsCounted: number;
   groups: SGroup[];
   payments: HistoryPay[];
+  paymentMonths: PaymentMonths;
   exams: { id: string; title: string; score: number | null; passScore: number; status: string; takenAt: string }[];
   attendance: { id: string; status: string; group: string; date: string }[];
   parents: { name: string; phone: string | null; relation: string | null }[];
@@ -256,7 +258,7 @@ export default function StudentProfile({
               <Icon name="history" className="h-3.5 w-3.5" /> {L("To'lovlar tarixi", "История платежей", "Payment history", "Zahlungsverlauf")}
             </div>
             {st.payments.length === 0 ? <Empty text={L("To'lov yo'q", "Платежей нет", "No payments", "Keine Zahlungen")} /> : (
-              <PaymentHistory payments={st.payments} locale={locale} canEdit={canManage || canPay} />
+              <PaymentHistory payments={st.payments} months={st.paymentMonths} locale={locale} canEdit={canManage || canPay} />
             )}
           </div>
         )}

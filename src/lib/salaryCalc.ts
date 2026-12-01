@@ -181,16 +181,18 @@ export async function computeSalaries(opts: { year: number; month: number; branc
   const feeOf = (g: { monthlyFee: number | null; program: { monthlyFee: number | null } }) => g.monthlyFee ?? g.program.monthlyFee ?? defaultFee;
 
   const shares = new Map<string, Map<string, number>>();
+  const monthFeeOf = new Map<string, number>();
   const monthIdx = monthStart.getFullYear() * 12 + monthStart.getMonth();
   {
     const byStudent = new Map<string, { groupId: string; fee: number }[]>();
     for (const e of allEnroll) {
       if (!e.isActive && !e.leftAt && e.joinedAt < monthStart) continue;
       const arr = byStudent.get(e.studentId) ?? [];
-      if (!arr.some((x) => x.groupId === e.groupId)) arr.push({ groupId: e.groupId, fee: (e.group.monthlyFee ?? e.group.program.monthlyFee ?? 0) > 0 ? enrollmentMonthFee(e.group, e.joinedAt, monthIdx) : feeOf(e.group) });
+      if (!arr.some((x) => x.groupId === e.groupId)) arr.push({ groupId: e.groupId, fee: (e.group.monthlyFee ?? e.group.program.monthlyFee ?? 0) > 0 ? enrollmentMonthFee(e.group, e.joinedAt, monthIdx, e.leftAt) : feeOf(e.group) });
       byStudent.set(e.studentId, arr);
     }
     for (const [sid, arr] of byStudent) {
+      for (const x of arr) monthFeeOf.set(`${sid}|${x.groupId}`, x.fee);
       const sum = arr.reduce((a, x) => a + x.fee, 0);
       shares.set(sid, new Map(arr.map((x) => [x.groupId, sum > 0 ? x.fee / sum : 1 / arr.length])));
     }
@@ -298,12 +300,13 @@ export async function computeSalaries(opts: { year: number; month: number; branc
           }
         }
         amount = Math.round(amount);
+        if (type === "percentage_by_student_payment" && finished && Math.round(pay.paid * share) <= 0) continue;
         if (amount === 0 && settings.hide_zero_amount_students) continue;
         rows.push({
           groupId: g.id, groupName: g.name, programId: g.programId, programName: g.program.name,
           studentId: e.studentId, studentName: e.student.fullName, studentStatus: e.student.eduStatus,
           lessons: nLessons, came, notCame, notMarked,
-          fee,
+          fee: monthFeeOf.get(`${e.studentId}|${g.id}`) ?? fee,
           paid: Math.round(pay.paid * share),
           assigned: Math.round(assigned), amount,
           ruleScope: rule ? (rule.isDefault ? "ALL" : rule.scope) : null, ruleType: type, ruleAmount: rule?.amount ?? null,

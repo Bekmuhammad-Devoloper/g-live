@@ -8,6 +8,7 @@ import { Icon } from "../../_components/Icon";
 import EditPaymentButton from "../EditPaymentButton";
 import { ReceiptModal } from "../PaymentPanel";
 import { getPaymentReceipt, type ReceiptData } from "../actions";
+import type { PaymentMonth, PaymentMonths } from "@/lib/debt";
 
 export interface HistoryPay {
   id: string;
@@ -69,7 +70,25 @@ function Note({ text, locale }: { text: string; locale: Locale }) {
   );
 }
 
-export default function PaymentHistory({ payments, locale, canEdit }: { payments: HistoryPay[]; locale: Locale; canEdit: boolean }) {
+const MONTHS: Record<string, string[]> = {
+  uz: ["Yanvar", "Fevral", "Mart", "Aprel", "May", "Iyun", "Iyul", "Avgust", "Sentabr", "Oktabr", "Noyabr", "Dekabr"],
+  ru: ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"],
+  en: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+  de: ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"],
+};
+const monthTitle = (key: string, locale: Locale) => {
+  const [y, m] = key.split("-").map(Number);
+  return `${(MONTHS[locale] ?? MONTHS.uz)[m - 1]} ${y}`;
+};
+const monthKey = (iso: string) => {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}`;
+};
+
+type Line = { p: HistoryPay; part?: number };
+type Section = { key: string; title: string; month?: PaymentMonth; lines: Line[] };
+
+export default function PaymentHistory({ payments, months, locale, canEdit }: { payments: HistoryPay[]; months?: PaymentMonths; locale: Locale; canEdit: boolean }) {
   const [receipt, setReceipt] = useState<ReceiptData | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -89,6 +108,73 @@ export default function PaymentHistory({ payments, locale, canEdit }: { payments
 
   const th = "px-3 py-3 text-left text-[13px] font-semibold text-slate-800 dark:text-slate-200";
 
+  const sections: Section[] = [];
+  if (months && months.months.length > 0) {
+    const byId = new Map(payments.map((p) => [p.id, p]));
+    const placed = new Set<string>();
+    const map = new Map<string, Section>();
+    for (const m of months.months) map.set(m.month, { key: m.month, title: monthTitle(m.month, locale), month: m, lines: [] });
+    const first = months.months[0].month;
+    const last = months.months[months.months.length - 1].month;
+    const sectionFor = (iso: string) => {
+      let k = monthKey(iso);
+      if (k < first) k = first;
+      if (k > last) k = last;
+      return map.get(k)!;
+    };
+    for (const m of months.months) {
+      for (const it of m.items) {
+        const p = byId.get(it.paymentId);
+        if (!p) continue;
+        placed.add(p.id);
+        map.get(m.month)!.lines.push({ p, part: it.amount });
+      }
+    }
+    const surplus: Section = { key: "surplus", title: L("Balans — keyingi oylar uchun", "Баланс — на следующие месяцы", "Balance — for upcoming months", "Guthaben — für kommende Monate"), lines: [] };
+    for (const it of months.surplus) {
+      const p = byId.get(it.paymentId);
+      if (!p) continue;
+      placed.add(p.id);
+      surplus.lines.push({ p, part: it.amount });
+    }
+    for (const p of payments) if (!placed.has(p.id)) sectionFor(p.createdAt).lines.push({ p });
+    for (const s of map.values()) s.lines.sort((a, b) => b.p.createdAt.localeCompare(a.p.createdAt));
+    if (surplus.lines.length) sections.push(surplus);
+    for (const m of [...months.months].reverse()) {
+      const s = map.get(m.month)!;
+      if (s.lines.length || m.fee > 0 || m.extra > 0) sections.push(s);
+    }
+  } else {
+    sections.push({ key: "all", title: "", lines: payments.map((p) => ({ p })) });
+  }
+
+  const header = (s: Section) => {
+    if (s.key === "all") return null;
+    const m = s.month;
+    const allocated = s.lines.reduce((a, l) => a + (l.part ?? 0), 0);
+    const owed = m ? Math.max(0, m.fee + m.extra - m.forgiven) : 0;
+    const status = !m ? null : owed <= 0 ? (m.forgiven > 0 ? "adjusted" : "none") : allocated >= owed ? "full" : allocated > 0 ? "part" : "unpaid";
+    const chip = "inline-flex items-center rounded-md px-2 py-0.5 text-[12px] font-medium tabular-nums";
+    return (
+      <tr>
+        <td colSpan={6} className="border-t-2 border-slate-200 bg-slate-100/80 px-4 py-2.5 dark:border-white/10 dark:bg-white/[0.05]">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="mr-1 text-[14px] font-bold text-slate-800 dark:text-slate-100">{s.title}</span>
+            {m && m.fee > 0 && <span className={cn(chip, "bg-white text-slate-600 dark:bg-white/10 dark:text-slate-300")}>{L("Oylik", "Месяц", "Monthly", "Monat")}: {num(m.fee)}</span>}
+            {m && m.extra > 0 && <span className={cn(chip, "bg-white text-slate-600 dark:bg-white/10 dark:text-slate-300")}>{L("Qo'shimcha qarz", "Доп. долг", "Extra charge", "Zusatzforderung")}: {num(m.extra)}</span>}
+            {m && m.forgiven > 0 && <span className={cn(chip, "bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300")}>{L("Tuzatildi", "Скорректировано", "Adjusted", "Korrigiert")}: −{num(m.forgiven)}</span>}
+            {(m || s.key === "surplus") && <span className={cn(chip, "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300")}>{L("To'langan", "Оплачено", "Paid", "Bezahlt")}: {num(allocated)}</span>}
+            {status === "full" && <span className={cn(chip, "bg-emerald-500 font-semibold text-white")}>{L("To'liq to'langan", "Оплачено полностью", "Fully paid", "Vollständig bezahlt")}</span>}
+            {status === "part" && <span className={cn(chip, "bg-amber-500 font-semibold text-white")}>{L("Qisman", "Частично", "Partial", "Teilweise")} · {L("qoldi", "осталось", "left", "offen")} {num(owed - allocated)}</span>}
+            {status === "adjusted" && <span className={cn(chip, "bg-sky-500 font-semibold text-white")}>{L("Tuzatish bilan yopilgan", "Закрыт корректировкой", "Closed by adjustment", "Durch Korrektur ausgeglichen")}</span>}
+            {status === "unpaid" && <span className={cn(chip, "bg-rose-500 font-semibold text-white")}>{L("To'lanmagan", "Не оплачено", "Unpaid", "Unbezahlt")}</span>}
+          </div>
+        </td>
+      </tr>
+    );
+  };
+
+  let zebra = 0;
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[780px] border-separate border-spacing-0">
@@ -102,18 +188,30 @@ export default function PaymentHistory({ payments, locale, canEdit }: { payments
             <th className={cn(th, "pr-4")} />
           </tr>
         </thead>
-        <tbody>
-          {payments.map((p, i) => {
+        {sections.map((s) => (
+        <tbody key={s.key}>
+          {header(s)}
+          {s.lines.length === 0 && (
+            <tr><td colSpan={6} className="border-t border-slate-100 px-4 py-3 text-[13px] text-slate-400 dark:border-white/[0.06]">{L("Bu oy uchun to'lov yo'q", "Оплат за этот месяц нет", "No payments for this month", "Keine Zahlungen für diesen Monat")}</td></tr>
+          )}
+          {s.lines.map(({ p, part }) => {
             const k = kindOf(p);
-            const td = cn("border-t border-slate-100 px-3 py-3.5 align-top dark:border-white/[0.06]", i % 2 === 0 && "bg-slate-50/80 dark:bg-white/[0.025]");
+            const split = part != null && part < p.amount + p.discount;
+            const shown = part != null ? Math.round((part * p.amount) / Math.max(1, p.amount + p.discount)) : p.amount;
+            const td = cn("border-t border-slate-100 px-3 py-3.5 align-top dark:border-white/[0.06]", zebra++ % 2 === 0 && "bg-slate-50/80 dark:bg-white/[0.025]");
             return (
-              <tr key={p.id}>
+              <tr key={`${s.key}-${p.id}`}>
                 <td className={cn(td, "whitespace-nowrap pl-4 text-[13.5px] font-medium tabular-nums text-slate-700 dark:text-slate-200")}>{day(p.createdAt)}</td>
                 <td className={td}>
                   <span className={cn("inline-flex rounded-md px-2 py-0.5 text-[11.5px] font-semibold", k.badge)}>{tr(locale, k.label)}</span>
                 </td>
                 <td className={cn(td, "whitespace-nowrap text-[15px] font-semibold tabular-nums", k.amount)}>
-                  <span className={cn(p.status === "CANCELLED" && "line-through")}>{k.sign}{num(p.amount)}</span> <span className="text-[11px] font-medium text-slate-400">so&apos;m</span>
+                  <span className={cn(p.status === "CANCELLED" && "line-through")}>{k.sign}{num(shown)}</span> <span className="text-[11px] font-medium text-slate-400">so&apos;m</span>
+                  {split && (
+                    <div className="mt-0.5 text-[11.5px] font-medium text-slate-400">
+                      {L(`${num(p.amount)} so'mlik to'lovdan`, `из платежа ${num(p.amount)} сум`, `of a ${num(p.amount)} payment`, `von ${num(p.amount)} Zahlung`)}
+                    </div>
+                  )}
                 </td>
                 <td className={cn(td, "max-w-[280px]")}>
                   {p.purpose && (
@@ -153,6 +251,7 @@ export default function PaymentHistory({ payments, locale, canEdit }: { payments
             );
           })}
         </tbody>
+        ))}
       </table>
       {receipt && <ReceiptModal receipt={receipt} locale={locale} onClose={() => setReceipt(null)} />}
     </div>

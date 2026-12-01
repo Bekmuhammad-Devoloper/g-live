@@ -27,6 +27,7 @@ const EMPTY: StudentDebt = { accrued: 0, paid: 0, manual: 0, discount: 0, debt: 
 const monthIndex = (d: Date) => d.getFullYear() * 12 + d.getMonth();
 
 export const PRORATE_FROM = new Date(2026, 9, 28);
+export const PRORATE_LEAVE_FROM = new Date(2026, 11, 1);
 
 export interface FeeGroup {
   monthlyFee: number | null;
@@ -53,19 +54,20 @@ export function monthLessonDays(g: FeeGroup, mIdx: number): number[] | null {
   return cap > 0 ? out.slice(0, cap) : out;
 }
 
-export function enrollmentMonthFee(g: FeeGroup, joinedAt: Date, mIdx: number): number {
+export function enrollmentMonthFee(g: FeeGroup, joinedAt: Date, mIdx: number, leftAt?: Date | null): number {
   const fee = g.monthlyFee ?? g.program.monthlyFee ?? 0;
-  if (fee <= 0 || monthIndex(joinedAt) !== mIdx) return fee;
-  if (joinedAt.getTime() < PRORATE_FROM.getTime()) return fee;
-  const joinDay = joinedAt.getDate();
+  if (fee <= 0) return fee;
+  const startsHere = monthIndex(joinedAt) === mIdx && joinedAt.getTime() >= PRORATE_FROM.getTime();
+  const endsHere = !!leftAt && monthIndex(leftAt) === mIdx && leftAt.getTime() >= PRORATE_LEAVE_FROM.getTime();
+  if (!startsHere && !endsHere) return fee;
+  const dim = new Date(Math.floor(mIdx / 12), (mIdx % 12) + 1, 0).getDate();
+  const fromDay = startsHere ? joinedAt.getDate() : 1;
+  const toDay = endsHere ? leftAt!.getDate() : dim;
+  if (toDay < fromDay) return 0;
   const lessons = monthLessonDays(g, mIdx);
-  let share: number;
-  if (lessons && lessons.length > 0) {
-    share = lessons.filter((d) => d >= joinDay).length / lessons.length;
-  } else {
-    const dim = new Date(Math.floor(mIdx / 12), (mIdx % 12) + 1, 0).getDate();
-    share = (dim - joinDay + 1) / dim;
-  }
+  const share = lessons && lessons.length > 0
+    ? lessons.filter((d) => d >= fromDay && d <= toDay).length / lessons.length
+    : (toDay - fromDay + 1) / dim;
   return Math.round((fee * share) / 1000) * 1000;
 }
 
@@ -106,7 +108,7 @@ function feeSeries(createdAt: Date, enr: FeeEnrollment[], defaultFee: number, to
       const until = e.leftAt ? monthIndex(e.leftAt) : (e.isActive ? Infinity : from);
       if (m >= from && m <= until) {
         inGroup = true;
-        monthFee += enrollmentMonthFee(e.group, e.joinedAt, m);
+        monthFee += enrollmentMonthFee(e.group, e.joinedAt, m, e.leftAt);
       }
     }
     fees.push(inGroup && monthFee > 0 ? monthFee : inGroup && enrolledWithFee(enr, m) ? 0 : defaultFee);
@@ -128,7 +130,7 @@ export async function monthPaymentShares(studentIds: string[], month: Date): Pro
       select: { studentId: true, joinedAt: true, leftAt: true, isActive: true, group: { select: FEE_GROUP_SELECT } },
     }),
     prisma.payment.findMany({
-      where: { studentId: { in: studentIds }, status: { in: ["PAID", "PENDING", "ADJUST"] }, createdAt: { lt: monthEnd } },
+      where: { studentId: { in: studentIds }, status: { in: ["PAID", "PENDING", "ADJUST"] } },
       select: { studentId: true, amount: true, status: true, discount: true, createdAt: true },
     }),
     getDefaultMonthlyFee(),
@@ -155,30 +157,30 @@ export async function monthPaymentShares(studentIds: string[], month: Date): Pro
       if (sinceIdx + i < mIdx) accruedBefore += f;
       accruedNow += f;
     });
-    let coverBefore = 0, coverNow = 0, manualBefore = 0, manualNow = 0, paidNow = 0, discountNow = 0, paidInMonth = 0, discountInMonth = 0;
+    let cover = 0, paidAll = 0, discountAll = 0, addedBefore = 0, forgiven = 0, paidInMonth = 0, discountInMonth = 0;
     for (const p of payBy.get(st.id) ?? []) {
-      const before = p.createdAt < monthStart;
+      const inMonth = p.createdAt >= monthStart && p.createdAt < monthEnd;
       if (p.status === "PAID") {
-        coverNow += p.amount + p.discount;
-        paidNow += p.amount;
-        discountNow += p.discount;
-        if (before) coverBefore += p.amount + p.discount;
-        else { paidInMonth += p.amount; discountInMonth += p.discount; }
-      } else {
-        manualNow += p.amount;
-        if (before) manualBefore += p.amount;
+        cover += p.amount + p.discount;
+        paidAll += p.amount;
+        discountAll += p.discount;
+        if (inMonth) { paidInMonth += p.amount; discountInMonth += p.discount; }
+      } else if (p.createdAt < monthEnd) {
+        if (p.amount < 0) forgiven -= p.amount;
+        else addedBefore += p.amount;
       }
     }
-    const owedNow = accruedNow + manualNow;
-    if (owedNow <= 0) {
+    if (accruedNow <= 0) {
       out.set(st.id, { paid: paidInMonth, discount: discountInMonth });
       continue;
     }
-    const earnedBefore = Math.max(0, Math.min(coverBefore, accruedBefore + manualBefore));
-    const earnedNow = Math.max(0, Math.min(coverNow, owedNow));
-    const delta = Math.max(0, earnedNow - earnedBefore);
-    const paid = paidNow + discountNow > 0 ? (delta * paidNow) / (paidNow + discountNow) : 0;
-    out.set(st.id, { paid, discount: delta - paid });
+    const before0 = accruedBefore + addedBefore;
+    const forgivenBefore = Math.min(forgiven, before0);
+    const owedBefore = before0 - forgivenBefore;
+    const owedMonth = Math.max(0, accruedNow - accruedBefore - (forgiven - forgivenBefore));
+    const covered = Math.max(0, Math.min(cover - owedBefore, owedMonth));
+    const paid = paidAll + discountAll > 0 ? (covered * paidAll) / (paidAll + discountAll) : 0;
+    out.set(st.id, { paid, discount: covered - paid });
   }
   for (const id of studentIds) if (!out.has(id)) out.set(id, { paid: 0, discount: 0 });
   return out;
@@ -273,6 +275,87 @@ export async function totalDebt(where: object = {}, now = new Date()): Promise<{
   return { total, debtors };
 }
 
+export interface PaymentMonth {
+  month: string;
+  fee: number;
+  extra: number;
+  forgiven: number;
+  covered: number;
+  items: { paymentId: string; amount: number }[];
+}
+
+export interface PaymentMonths {
+  months: PaymentMonth[];
+  surplus: { paymentId: string; amount: number }[];
+}
+
+export async function studentPaymentMonths(studentId: string, now = new Date()): Promise<PaymentMonths> {
+  const [student, enrollments, payments, defaultFee] = await Promise.all([
+    prisma.student.findUnique({ where: { id: studentId }, select: { createdAt: true } }),
+    prisma.groupStudent.findMany({
+      where: { studentId },
+      select: { joinedAt: true, leftAt: true, isActive: true, group: { select: FEE_GROUP_SELECT } },
+    }),
+    prisma.payment.findMany({
+      where: { studentId, status: { in: ["PAID", "PENDING", "ADJUST"] } },
+      orderBy: { createdAt: "asc" },
+      select: { id: true, amount: true, discount: true, status: true, createdAt: true },
+    }),
+    getDefaultMonthlyFee(),
+  ]);
+  if (!student) return { months: [], surplus: [] };
+
+  const { since, fees } = feeSeries(student.createdAt, enrollments, defaultFee, monthIndex(now));
+  const sinceIdx = monthIndex(since);
+  const key = (m: number) => `${Math.floor(m / 12)}-${String((m % 12) + 1).padStart(2, "0")}`;
+  const months: PaymentMonth[] = fees.map((fee, i) => ({ month: key(sinceIdx + i), fee, extra: 0, forgiven: 0, covered: 0, items: [] }));
+  const byKey = new Map(months.map((m) => [m.month, m]));
+  const monthFor = (d: Date) => {
+    const k = key(Math.max(sinceIdx, Math.min(monthIndex(d), sinceIdx + months.length - 1)));
+    return byKey.get(k);
+  };
+
+  type Bucket = { m: PaymentMonth; left: number; fee: boolean };
+  const buckets: Bucket[] = [];
+  let forgive = 0;
+  for (const p of payments) {
+    if (p.status === "PAID") continue;
+    if (p.amount < 0) forgive -= p.amount;
+    else { const m = monthFor(p.createdAt); if (m) m.extra += p.amount; }
+  }
+  for (const m of months) {
+    if (m.extra > 0) buckets.push({ m, left: m.extra, fee: false });
+    if (m.fee > 0) buckets.push({ m, left: m.fee, fee: true });
+  }
+  for (const b of buckets) {
+    if (forgive <= 0) break;
+    const take = Math.min(forgive, b.left);
+    b.left -= take;
+    b.m.forgiven += take;
+    forgive -= take;
+  }
+
+  const surplus: { paymentId: string; amount: number }[] = [];
+  let bi = 0;
+  for (const p of payments) {
+    if (p.status !== "PAID") continue;
+    let rest = p.amount + p.discount;
+    while (rest > 0 && bi < buckets.length) {
+      const b = buckets[bi];
+      if (b.left <= 0) { bi++; continue; }
+      const take = Math.min(rest, b.left);
+      b.left -= take;
+      rest -= take;
+      if (b.fee) b.m.covered += take;
+      const last = b.m.items[b.m.items.length - 1];
+      if (last && last.paymentId === p.id) last.amount += take;
+      else b.m.items.push({ paymentId: p.id, amount: take });
+    }
+    if (rest > 0) surplus.push({ paymentId: p.id, amount: rest });
+  }
+  return { months, surplus };
+}
+
 export async function monthlyFees(studentIds: string[], month: Date): Promise<Map<string, number>> {
   const out = new Map<string, number>();
   if (studentIds.length === 0) return out;
@@ -303,7 +386,7 @@ export async function monthlyFees(studentIds: string[], month: Date): Promise<Ma
     for (const e of enr) {
       const from = monthIndex(e.joinedAt);
       const until = e.leftAt ? monthIndex(e.leftAt) : (e.isActive ? Infinity : from);
-      if (m >= from && m <= until) fee += enrollmentMonthFee(e.group, e.joinedAt, m);
+      if (m >= from && m <= until) fee += enrollmentMonthFee(e.group, e.joinedAt, m, e.leftAt);
     }
     out.set(st.id, fee > 0 ? fee : enrolledWithFee(enr, m) ? 0 : defaultFee);
   }

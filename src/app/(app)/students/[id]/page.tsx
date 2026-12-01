@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db";
 import { ROLES, type Locale } from "@/lib/constants";
 import { studentBranchWhere } from "@/lib/branchScope";
 import { canWrite, MODULES } from "@/lib/rbac";
-import { computeDebt } from "@/lib/debt";
+import { computeDebt, studentPaymentMonths } from "@/lib/debt";
 import { getSetting } from "@/lib/settings";
 import { RECEIPT_MODE_KEY, parseReceiptMode } from "@/lib/receiptMode";
 import { tr } from "@/lib/tr";
@@ -67,10 +67,11 @@ export default async function StudentProfilePage({ params }: { params: Promise<{
   }
 
   const jm = currentJournalMonth();
-  const [debtInfo, receiptMode, journal] = await Promise.all([
+  const [debtInfo, receiptMode, journal, paymentMonths] = await Promise.all([
     computeDebt(student.id),
     getSetting(RECEIPT_MODE_KEY).then(parseReceiptMode),
     loadStudentJournal(student.id, jm.year, jm.month0),
+    studentPaymentMonths(student.id),
   ]);
   const paid = debtInfo.credit;
   const debt = debtInfo.debt;
@@ -112,6 +113,7 @@ export default async function StudentProfilePage({ params }: { params: Promise<{
       purpose: p.purpose, note: p.note, promoCode: p.promoCode, discount: p.discount, createdAt: iso(p.createdAt)!,
       author: p.author?.fullName ?? null,
     })),
+    paymentMonths,
     exams: student.examResults.map((r) => ({
       id: r.id, title: r.exam.title, score: r.score, passScore: r.exam.passScore,
       status: r.status, takenAt: iso(r.takenAt)!,
