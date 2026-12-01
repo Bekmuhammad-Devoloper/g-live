@@ -455,6 +455,8 @@ function CalcSection({ period, canManage, locale }: { period: string; canManage:
       { uz: "Keldi", ru: "Пришёл", en: "Came", de: "Da" },
       { uz: "Kelmadi", ru: "Не пришёл", en: "Absent", de: "Fehlt" },
       { uz: "Belgilanmagan", ru: "Не отмечено", en: "Not marked", de: "Nicht erfasst" },
+      { uz: "Kurs oylik to'lovi", ru: "Ежемесячная оплата курса", en: "Monthly course fee", de: "Monatliche Kursgebühr" },
+      { uz: "To'lagan summa", ru: "Оплачено", en: "Paid", de: "Bezahlt" },
       { uz: "Belgilangan summa", ru: "Назначенная сумма", en: "Assigned amount", de: "Festgelegter Betrag" },
       { uz: "Hisoblangan summa", ru: "Начисленная сумма", en: "Calculated amount", de: "Berechneter Betrag" },
       { uz: "Hisoblash usuli", ru: "Способ расчёта", en: "Calculation method", de: "Berechnungsmethode" },
@@ -462,7 +464,7 @@ function CalcSection({ period, canManage, locale }: { period: string; canManage:
     ] as TR[]).map((x) => tr(locale, x));
     const details: (string | number | null)[][] = [dHead];
     for (const t of result.teachers) for (const r of t.rows) {
-      details.push([t.teacherName, r.groupName ?? "", r.programName ?? "", r.studentName ?? "", r.lessons, r.came, r.notCame, r.notMarked, r.assigned, r.amount, scopeLabel(r.ruleScope, locale), typeLabel(r.ruleType, locale)]);
+      details.push([t.teacherName, r.groupName ?? "", r.programName ?? "", r.studentName ?? "", r.lessons, r.came, r.notCame, r.notMarked, r.fee, r.paid, r.assigned, r.amount, scopeLabel(r.ruleScope, locale), typeLabel(r.ruleType, locale)]);
     }
     await downloadXlsx(`ish-haqi-${result.year}-${String(result.month).padStart(2, "0")}.xlsx`, [
       { name: tr(locale, { uz: "Ish haqi", ru: "Зарплата", en: "Salary", de: "Gehalt" }), rows: summary },
@@ -565,13 +567,14 @@ function DetailsModal({ t, result, locale, onClose }: { t: TeacherSalaryCalc; re
         </div>
       </div>
       <div className="overflow-x-auto p-5">
-        <table className="w-full min-w-[1100px] border-collapse border border-slate-200 text-left text-sm dark:border-slate-700 [&_td]:border [&_td]:border-slate-200 [&_th]:border [&_th]:border-slate-200 dark:[&_td]:border-slate-700 dark:[&_th]:border-slate-700">
+        <table className="w-full min-w-[1240px] border-collapse border border-slate-200 text-left text-sm dark:border-slate-700 [&_td]:border [&_td]:border-slate-200 [&_th]:border [&_th]:border-slate-200 dark:[&_td]:border-slate-700 dark:[&_th]:border-slate-700">
           <thead className="border-b border-slate-200/70 bg-slate-50/60 text-[12px] font-semibold text-slate-600 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-300">
             <tr>
               <th className={th}>№</th>
               <th className={th}>{tr(locale, { uz: "Guruh / Kurs", ru: "Группа / Курс", en: "Group / Course", de: "Gruppe / Kurs" })}</th>
               <th className={th}>{tr(locale, { uz: "Talaba", ru: "Ученик", en: "Student", de: "Schüler" })}</th>
               <th className={th}>{tr(locale, { uz: "Darslar ~ Keldi / Kelmadi / Belgilanmagan", ru: "Уроки ~ Пришёл / Не пришёл / Не отмечено", en: "Lessons ~ Came / Absent / Not marked", de: "Stunden ~ Da / Fehlt / Nicht erfasst" })}</th>
+              <th className={th}>{tr(locale, { uz: "Kurs oylik to'lovi", ru: "Ежемесячная оплата курса", en: "Monthly course fee", de: "Monatliche Kursgebühr" })}</th>
               <th className={th}>{tr(locale, { uz: "To'lagan summa", ru: "Оплачено", en: "Paid", de: "Bezahlt" })}</th>
               <th className={th}>{tr(locale, { uz: "Belgilangan summa", ru: "Назначенная сумма", en: "Assigned amount", de: "Festgelegter Betrag" })}</th>
               <th className={th}>{tr(locale, { uz: "Hisoblangan summa", ru: "Начисленная сумма", en: "Calculated amount", de: "Berechneter Betrag" })}</th>
@@ -593,7 +596,10 @@ function DetailsModal({ t, result, locale, onClose }: { t: TeacherSalaryCalc; re
                 <td className="whitespace-nowrap px-3 py-2.5 text-slate-600 dark:text-slate-300">
                   {r.studentId ? <>{r.lessons} ~ <span className="text-emerald-600">{r.came}</span> / <span className="text-rose-500">{r.notCame}</span> / <span className="text-slate-400">{r.notMarked}</span></> : "—"}
                 </td>
-                <td className={cn("whitespace-nowrap px-3 py-2.5", r.paid ? "font-medium text-emerald-600 dark:text-emerald-400" : "text-slate-400")}>
+                <td className="whitespace-nowrap px-3 py-2.5 text-slate-600 dark:text-slate-300">
+                  {r.fee == null ? "—" : formatMoney(r.fee, locale)}
+                </td>
+                <td className={cn("whitespace-nowrap px-3 py-2.5", r.paid ?"font-medium text-emerald-600 dark:text-emerald-400" : "text-slate-400")}>
                   {r.paid == null ? "—" : r.paid > 0 ? formatMoney(r.paid, locale) : tr(locale, { uz: "To'lamagan", ru: "Не оплатил", en: "Not paid", de: "Nicht bezahlt" })}
                 </td>
                 <td className="whitespace-nowrap px-3 py-2.5 text-slate-600 dark:text-slate-300">
@@ -609,6 +615,7 @@ function DetailsModal({ t, result, locale, onClose }: { t: TeacherSalaryCalc; re
           <tfoot className="border-t-2 border-slate-200 font-semibold text-slate-800 dark:border-slate-700 dark:text-slate-100">
             <tr>
               <td className="px-3 py-3" colSpan={4}>{tr(locale, { uz: "Jami", ru: "Итого", en: "Total", de: "Gesamt" })}</td>
+              <td className="whitespace-nowrap px-3 py-3 text-slate-600 dark:text-slate-300">{formatMoney(t.rows.reduce((a, r) => a + (r.fee ?? 0), 0), locale)}</td>
               <td className="whitespace-nowrap px-3 py-3 text-emerald-600 dark:text-emerald-400">{formatMoney(t.rows.reduce((a, r) => a + (r.paid ?? 0), 0), locale)}</td>
               <td className="px-3 py-3" />
               <td className="whitespace-nowrap px-3 py-3">{formatMoney(t.total, locale)}</td>
