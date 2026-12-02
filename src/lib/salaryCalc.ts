@@ -43,7 +43,6 @@ export async function getSalarySettings(): Promise<SalarySettings> {
 
 const CAME = new Set(["PRESENT", "LATE", "ONLINE", "MAKEUP"]);
 const NOT_CAME = new Set(["ABSENT", "EXCUSED"]);
-const ARCHIVED = new Set(["ARCHIVED", "EXPELLED"]);
 
 export interface SalaryDetailRow {
   groupId: string | null;
@@ -157,9 +156,7 @@ export async function computeSalaries(opts: { year: number; month: number; branc
 
   const enrollments = enrollRaw.filter((e) => {
     if (!e.isActive && !e.leftAt && e.joinedAt < monthStart) return false;
-    const st = e.student.eduStatus;
-    if (ARCHIVED.has(st) && !settings.use_archived_students) return false;
-    if (st === "FROZEN" && !settings.use_frozen_students) return false;
+    if (e.student.eduStatus !== "ACTIVE") return false;
     return true;
   });
 

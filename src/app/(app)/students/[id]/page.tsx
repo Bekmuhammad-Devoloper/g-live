@@ -163,6 +163,7 @@ export default async function StudentProfilePage({ params }: { params: Promise<{
         months: debtInfo.months,
         since: iso(debtInfo.since),
         overdueMonths: debtInfo.overdueMonths,
+        inactive: debtInfo.inactive,
       }}
       journal={journal}
       quick={quick}

@@ -20,9 +20,10 @@ export interface StudentDebt {
   months: number;
   since: Date | null;
   overdueMonths: number;
+  inactive: boolean;
 }
 
-const EMPTY: StudentDebt = { accrued: 0, paid: 0, manual: 0, discount: 0, debt: 0, credit: 0, months: 0, since: null, overdueMonths: 0 };
+const EMPTY: StudentDebt = { accrued: 0, paid: 0, manual: 0, discount: 0, debt: 0, credit: 0, months: 0, since: null, overdueMonths: 0, inactive: false };
 
 const monthIndex = (d: Date) => d.getFullYear() * 12 + d.getMonth();
 
@@ -196,7 +197,7 @@ export async function computeDebts(
   const excluded = new Set(opts.excludeGroupIds ?? []);
 
   const [students, enrollments, payments, defaultFee] = await Promise.all([
-    prisma.student.findMany({ where: { id: { in: studentIds } }, select: { id: true, createdAt: true } }),
+    prisma.student.findMany({ where: { id: { in: studentIds } }, select: { id: true, createdAt: true, eduStatus: true } }),
     prisma.groupStudent.findMany({
       where: { studentId: { in: studentIds } },
       select: {
@@ -230,7 +231,7 @@ export async function computeDebts(
     const { since, fees } = feeSeries(st.createdAt, byStudent.get(st.id) ?? [], defaultFee, nowIdx);
     const accrued = fees.reduce((a, f) => a + f, 0);
     feesByStudent.set(st.id, fees);
-    out.set(st.id, { ...EMPTY, accrued, months: fees.length, since });
+    out.set(st.id, { ...EMPTY, accrued, months: fees.length, since, inactive: st.eduStatus !== "ACTIVE" });
   }
 
   for (const id of studentIds) if (!out.has(id)) out.set(id, { ...EMPTY });
@@ -245,6 +246,7 @@ export async function computeDebts(
   for (const v of out.values()) {
     v.debt = Math.max(0, v.accrued + v.manual - v.paid - v.discount);
     v.credit = Math.max(0, v.paid + v.discount - v.accrued - v.manual);
+    if (v.inactive) v.debt = 0;
   }
 
   for (const [id, v] of out) {
@@ -361,7 +363,7 @@ export async function monthlyFees(studentIds: string[], month: Date): Promise<Ma
   if (studentIds.length === 0) return out;
   const m = monthIndex(month);
   const [students, enrollments, defaultFee] = await Promise.all([
-    prisma.student.findMany({ where: { id: { in: studentIds } }, select: { id: true, createdAt: true } }),
+    prisma.student.findMany({ where: { id: { in: studentIds } }, select: { id: true, createdAt: true, eduStatus: true } }),
     prisma.groupStudent.findMany({
       where: { studentId: { in: studentIds } },
       select: {
@@ -381,7 +383,7 @@ export async function monthlyFees(studentIds: string[], month: Date): Promise<Ma
     const enr = byStudent.get(st.id) ?? [];
     let since = st.createdAt;
     for (const e of enr) if (e.joinedAt < since) since = e.joinedAt;
-    if (m < monthIndex(since)) { out.set(st.id, 0); continue; }
+    if (st.eduStatus !== "ACTIVE" || m < monthIndex(since)) { out.set(st.id, 0); continue; }
     let fee = 0;
     for (const e of enr) {
       const from = monthIndex(e.joinedAt);

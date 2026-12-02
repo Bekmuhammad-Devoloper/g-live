@@ -58,13 +58,10 @@ const scopeLabel = (sc: string | null, locale: Locale) =>
 
 const SETTINGS: { key: SalarySettingKey; label: TR }[] = [
   { key: "use_student_discount_price", label: { uz: "O'qituvchi maoshida o'quvchi chegirmasini hisobga olish", ru: "Учитывать скидку ученика в зарплате преподавателя", en: "Apply student discount in teacher salary", de: "Schülerrabatt im Lehrergehalt berücksichtigen" } },
-  { key: "use_archived_students", label: { uz: "Arxivlangan o'quvchilarga maosh hisoblash", ru: "Начислять зарплату за архивных учеников", en: "Calculate salary for archived students", de: "Gehalt für archivierte Schüler berechnen" } },
   { key: "hide_zero_amount_students", label: { uz: "Maosh hisoblashda 0 summalarni yashirish", ru: "Скрывать нулевые суммы при расчёте", en: "Hide zero amounts in calculation", de: "Nullbeträge bei der Berechnung ausblenden" } },
   { key: "belongs_to_attendance", label: { uz: "O'qituvchi maoshini davomatga ulash", ru: "Привязать зарплату преподавателя к посещаемости", en: "Link teacher salary to attendance", de: "Lehrergehalt an Anwesenheit koppeln" } },
   { key: "get_only_teachers_attendance", label: { uz: "Faqat guruh ustozi belgilagan davomatlarga maosh hisoblash", ru: "Считать только посещаемость, отмеченную преподавателем группы", en: "Count only attendance marked by the group teacher", de: "Nur vom Gruppenlehrer erfasste Anwesenheit zählen" } },
   { key: "get_only_came_attendance", label: { uz: "Faqat o'quvchi kelgan darslarga maosh hisoblash", ru: "Начислять только за уроки, на которые ученик пришёл", en: "Pay only for lessons the student attended", de: "Nur für besuchte Unterrichtsstunden bezahlen" } },
-  { key: "use_trial_students", label: { uz: "Sinov darsidagi o'quvchilar uchun maosh hisoblash", ru: "Начислять за учеников на пробном уроке", en: "Calculate salary for trial students", de: "Gehalt für Probeschüler berechnen" } },
-  { key: "use_frozen_students", label: { uz: "Muzlatilgan o'quvchilarni hisobga olish", ru: "Учитывать замороженных учеников", en: "Include frozen students", de: "Pausierte Schüler einbeziehen" } },
 ];
 
 const STATUS_COLOR: Record<string, string> = {

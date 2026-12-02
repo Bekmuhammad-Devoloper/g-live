@@ -19,6 +19,7 @@ import type { PaymentMonths } from "@/lib/debt";
 export interface DebtInfo {
   accrued: number; paid: number; manual: number; debt: number; credit: number; months: number; since: string | null;
   overdueMonths: number;
+  inactive: boolean;
 }
 
 export interface SGroup {
@@ -363,7 +364,9 @@ function DebtBreakdown({ info, locale }: { info: DebtInfo; locale: Locale }) {
             </div>
           )}
           <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-            {L("hisoblangan + qo'lda − to'langan", "начислено + вручную − оплачено", "accrued + manual − paid", "berechnet + manuell − bezahlt")}
+            {info.inactive
+              ? L("O'quvchi faol emas — qarz yozilmaydi", "Ученик не активен — долг не начисляется", "Student is not active — no debt is charged", "Schüler nicht aktiv — keine Schulden")
+              : L("hisoblangan + qo'lda − to'langan", "начислено + вручную − оплачено", "accrued + manual − paid", "berechnet + manuell − bezahlt")}
           </div>
         </div>
       </div>
