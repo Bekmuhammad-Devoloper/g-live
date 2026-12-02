@@ -94,7 +94,7 @@ export default function StudentProfile({
               <img src={st.imageUrl} alt="" className="h-24 w-24 rounded-2xl border-4 border-white object-cover shadow-md dark:border-slate-900" />
             ) : (
               <span className="grid h-24 w-24 place-items-center rounded-2xl border-4 border-white bg-gradient-to-br from-sky-500 to-blue-700 text-white shadow-md dark:border-slate-900">
-                <Icon name="graduation" className="h-10 w-10" />
+                <Icon name="graduate" className="h-12 w-12" />
               </span>
             )}
           </div>
