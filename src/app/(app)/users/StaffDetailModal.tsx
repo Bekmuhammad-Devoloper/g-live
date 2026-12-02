@@ -14,13 +14,24 @@ const WD: Record<Locale, string[]> = {
   en: ["", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], de: ["", "Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"],
 };
 
-export default function StaffDetailModal({ userId, locale, onClose, onEdit }: {
+export default function StaffDetailModal({ userId, locale, onClose, onEdit, onToggleActive }: {
   userId: string;
   locale: Locale;
   onClose: () => void;
   onEdit?: (d: StaffDetail) => void;
+  onToggleActive?: (id: string, name: string, active: boolean) => Promise<boolean>;
 }) {
   const [d, setD] = useState<StaffDetail | null>(null);
+  const [toggling, setToggling] = useState(false);
+  const toggle = async () => {
+    if (!d || !onToggleActive || toggling) return;
+    setToggling(true);
+    try {
+      if (await onToggleActive(d.id, d.fullName, d.isActive)) setD((x) => (x ? { ...x, isActive: !x.isActive } : x));
+    } finally {
+      setToggling(false);
+    }
+  };
   const [, startLoad] = useTransition();
   const [showPw, setShowPw] = useState(false);
   const [newPw, setNewPw] = useState("");
@@ -130,6 +141,26 @@ export default function StaffDetailModal({ userId, locale, onClose, onEdit }: {
                   <Row label={tr(locale, { uz: "Holati", ru: "Статус", en: "Status", de: "Status" })} value={d.isActive ? tr(locale, { uz: "Faol", ru: "Активен", en: "Active", de: "Aktiv" }) : tr(locale, { uz: "Nofaol", ru: "Неактивен", en: "Inactive", de: "Inaktiv" })} />
                 </div>
               </Section>
+
+              {onToggleActive && (
+                <div className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 ${d.isActive ? "border-slate-200 dark:border-white/10" : "border-amber-200 bg-amber-50 dark:border-amber-500/30 dark:bg-amber-500/10"}`}>
+                  <div className="min-w-0 text-xs text-slate-500 dark:text-slate-400">
+                    {d.isActive
+                      ? tr(locale, { uz: "Nofaol qilingan xodim tizimdan darhol chiqariladi va kira olmaydi. Ma'lumotlari saqlanadi.", ru: "Деактивированный сотрудник сразу выходит из системы и не может войти. Данные сохраняются.", en: "A deactivated staff member is signed out immediately and cannot sign in. Data is kept.", de: "Ein deaktivierter Mitarbeiter wird sofort abgemeldet und kann sich nicht anmelden. Daten bleiben erhalten." })
+                      : tr(locale, { uz: "Xodim nofaol — tizimga kira olmaydi.", ru: "Сотрудник неактивен — не может войти в систему.", en: "Staff member is inactive and cannot sign in.", de: "Mitarbeiter ist inaktiv und kann sich nicht anmelden." })}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void toggle()}
+                    disabled={toggling}
+                    className={`h-9 shrink-0 rounded-lg px-3.5 text-xs font-semibold transition disabled:opacity-60 ${d.isActive ? "border border-rose-200 text-rose-600 hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-300 dark:hover:bg-rose-500/10" : "bg-emerald-600 text-white hover:bg-emerald-700"}`}
+                  >
+                    {toggling ? "…" : d.isActive
+                      ? tr(locale, { uz: "Nofaol qilish", ru: "Деактивировать", en: "Deactivate", de: "Deaktivieren" })
+                      : tr(locale, { uz: "Faollashtirish", ru: "Активировать", en: "Activate", de: "Aktivieren" })}
+                  </button>
+                </div>
+              )}
             </>
           )}
         </div>

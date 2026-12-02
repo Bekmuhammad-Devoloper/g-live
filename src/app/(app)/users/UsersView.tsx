@@ -79,22 +79,26 @@ export default function UsersView({ staff, positions, branches, canManage, canDe
     );
   };
 
+  const confirmDeactivate = (name: string) => confirmDialog({
+    tone: "warning",
+    title: tr(locale, { uz: "Xodimni nofaol qilish", ru: "Деактивировать сотрудника", en: "Deactivate staff member", de: "Mitarbeiter deaktivieren" }),
+    message: tr(locale, {
+      uz: `${name} nofaol qilinadi: tizimdan darhol chiqariladi va qayta kira olmaydi. Ma'lumotlari saqlanadi, istalgan vaqtda qayta faollashtirish mumkin.`,
+      ru: `${name} будет деактивирован: сразу выйдет из системы и не сможет войти снова. Данные сохраняются, активировать можно в любой момент.`,
+      en: `${name} will be deactivated: signed out immediately and unable to sign in again. Data is kept; you can reactivate at any time.`,
+      de: `${name} wird deaktiviert: sofort abgemeldet und kann sich nicht mehr anmelden. Daten bleiben erhalten; jederzeit reaktivierbar.`,
+    }),
+    confirmLabel: tr(locale, { uz: "Nofaol qilish", ru: "Деактивировать", en: "Deactivate", de: "Deaktivieren" }),
+  });
   const toggleActive = async (u: VStaff) => {
-    if (u.active) {
-      const ok = await confirmDialog({
-        tone: "warning",
-        title: tr(locale, { uz: "Xodimni nofaol qilish", ru: "Деактивировать сотрудника", en: "Deactivate staff member", de: "Mitarbeiter deaktivieren" }),
-        message: tr(locale, {
-          uz: `${u.name} nofaol qilinadi: tizimdan darhol chiqariladi va qayta kira olmaydi. Ma'lumotlari saqlanadi, istalgan vaqtda qayta faollashtirish mumkin.`,
-          ru: `${u.name} будет деактивирован: сразу выйдет из системы и не сможет войти снова. Данные сохраняются, активировать можно в любой момент.`,
-          en: `${u.name} will be deactivated: signed out immediately and unable to sign in again. Data is kept; you can reactivate at any time.`,
-          de: `${u.name} wird deaktiviert: sofort abgemeldet und kann sich nicht mehr anmelden. Daten bleiben erhalten; jederzeit reaktivierbar.`,
-        }),
-        confirmLabel: tr(locale, { uz: "Nofaol qilish", ru: "Деактивировать", en: "Deactivate", de: "Deaktivieren" }),
-      });
-      if (!ok) return;
-    }
+    if (u.active && !(await confirmDeactivate(u.name))) return;
     start(async () => { await toggleStaffActive(u.id); router.refresh(); });
+  };
+  const toggleFromCard = async (id: string, name: string, active: boolean): Promise<boolean> => {
+    if (active && !(await confirmDeactivate(name))) return false;
+    await toggleStaffActive(id);
+    router.refresh();
+    return true;
   };
   const removeStaff = async (u: VStaff) => {
     const ok = await confirmDelete({
@@ -219,6 +223,7 @@ export default function UsersView({ staff, positions, branches, canManage, canDe
           locale={locale}
           onClose={() => setDetailId(null)}
           onEdit={(d) => { setDetailId(null); setEditing(d); }}
+          onToggleActive={toggleFromCard}
         />
       )}
     </div>
