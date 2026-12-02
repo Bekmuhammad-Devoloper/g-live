@@ -61,11 +61,13 @@ export async function getSession(): Promise<SessionUser | null> {
     const userId = String(payload.userId);
     let role = String(payload.role);
 
+    const u = await prisma.user.findUnique({ where: { id: userId }, select: { role: true, financeAccess: true, isActive: true } });
+    if (!u || !u.isActive) return null;
+
     let finance = false;
     if (role === ROLES.MANAGER || role === ROLES.ADMIN || role === ROLES.ACCOUNTANT) {
-      const u = await prisma.user.findUnique({ where: { id: userId }, select: { role: true, financeAccess: true } });
-      if (u && u.role !== role && (u.role === ROLES.ADMIN || u.role === ROLES.ACCOUNTANT || role === ROLES.MANAGER)) role = u.role;
-      finance = !!u && u.role === ROLES.ADMIN && u.financeAccess;
+      if (u.role !== role && (u.role === ROLES.ADMIN || u.role === ROLES.ACCOUNTANT || role === ROLES.MANAGER)) role = u.role;
+      finance = u.role === ROLES.ADMIN && u.financeAccess;
     }
 
     return {

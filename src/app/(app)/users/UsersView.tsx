@@ -13,7 +13,7 @@ import type { Locale } from "@/lib/constants";
 import { Icon } from "../_components/Icon";
 import { createStaff, deleteStaffPermanent, toggleStaffActive, updateStaff, type StaffDetail } from "./actions";
 import StaffDetailModal from "./StaffDetailModal";
-import { alertDialog, confirmDelete } from "../_components/dialogs";
+import { alertDialog, confirmDelete, confirmDialog } from "../_components/dialogs";
 
 export interface VStaff {
   id: string; name: string; gender: string | null; students: number; groups: { id: string; name: string }[];
@@ -79,7 +79,23 @@ export default function UsersView({ staff, positions, branches, canManage, canDe
     );
   };
 
-  const toggleActive = (id: string) => start(async () => { await toggleStaffActive(id); router.refresh(); });
+  const toggleActive = async (u: VStaff) => {
+    if (u.active) {
+      const ok = await confirmDialog({
+        tone: "warning",
+        title: tr(locale, { uz: "Xodimni nofaol qilish", ru: "Деактивировать сотрудника", en: "Deactivate staff member", de: "Mitarbeiter deaktivieren" }),
+        message: tr(locale, {
+          uz: `${u.name} nofaol qilinadi: tizimdan darhol chiqariladi va qayta kira olmaydi. Ma'lumotlari saqlanadi, istalgan vaqtda qayta faollashtirish mumkin.`,
+          ru: `${u.name} будет деактивирован: сразу выйдет из системы и не сможет войти снова. Данные сохраняются, активировать можно в любой момент.`,
+          en: `${u.name} will be deactivated: signed out immediately and unable to sign in again. Data is kept; you can reactivate at any time.`,
+          de: `${u.name} wird deaktiviert: sofort abgemeldet und kann sich nicht mehr anmelden. Daten bleiben erhalten; jederzeit reaktivierbar.`,
+        }),
+        confirmLabel: tr(locale, { uz: "Nofaol qilish", ru: "Деактивировать", en: "Deactivate", de: "Deaktivieren" }),
+      });
+      if (!ok) return;
+    }
+    start(async () => { await toggleStaffActive(u.id); router.refresh(); });
+  };
   const removeStaff = async (u: VStaff) => {
     const ok = await confirmDelete({
       title: tr(locale, { uz: "Xodimni butunlay o'chirish", ru: "Удалить сотрудника навсегда", en: "Delete staff member permanently", de: "Mitarbeiter endgültig löschen" }),
@@ -165,7 +181,7 @@ export default function UsersView({ staff, positions, branches, canManage, canDe
                       <div className="flex items-center justify-end">
                         <button
                           type="button"
-                          onClick={(e) => { e.stopPropagation(); toggleActive(u.id); }}
+                          onClick={(e) => { e.stopPropagation(); void toggleActive(u); }}
                           disabled={pending}
                           title={u.active ? tr(locale, { uz: "Nofaol qilish", ru: "Деактивировать", en: "Deactivate", de: "Deaktivieren" }) : tr(locale, { uz: "Faollashtirish", ru: "Активировать", en: "Activate", de: "Aktivieren" })}
                           className="flex items-center gap-1.5 text-xs font-medium text-slate-500 disabled:opacity-50 dark:text-slate-400"
