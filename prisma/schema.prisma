@@ -627,6 +627,7 @@ model GroupStudent {
   joinedAt  DateTime @default(now())
   isActive  Boolean  @default(true)
   leftAt    DateTime?
+  pauses    String?
 
   @@unique([groupId, studentId])
 }

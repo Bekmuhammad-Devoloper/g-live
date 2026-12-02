@@ -37,7 +37,6 @@ export interface PayRow {
   editable?: boolean;
 }
 export interface StudentPayments {
-  canAdjustDebt: boolean;
   thisMonth: MonthPay;
   lastMonth: MonthPay;
   totalPaid: number;
@@ -114,7 +113,6 @@ export async function getStudentPayments(studentId: string): Promise<{ ok: boole
       canGrace: PAY_GRACE_ROLES.includes(s.role),
       joinDate: joinDate ? joinDate.toISOString() : null,
       lastMonthApplicable,
-      canAdjustDebt: CAN_EDIT_PAY.includes(s.role as never),
       recent: payments.map((p) => ({
         id: p.id, amount: p.amount, method: p.method, purpose: p.purpose, status: p.status, date: p.createdAt.toISOString(), note: p.note,
         promoCode: p.promoCode, discount: p.discount,
@@ -654,55 +652,6 @@ export async function moveStudentToBranch(
 const CAN_EDIT_PAY = [ROLES.DIRECTOR, ROLES.DEPUTY_DIRECTOR];
 function canEditPaymentAt(role: string, _createdAt: Date): boolean {
   return CAN_EDIT_PAY.includes(role as never);
-}
-
-export async function adjustStudentDebt(
-  studentId: string,
-  input: { newDebt: number; reason: string },
-): Promise<{ ok?: boolean; error?: string }> {
-  const s = await requireSession();
-  if (!CAN_EDIT_PAY.includes(s.role as never)) return { error: "forbidden" };
-
-  const target = Math.trunc(Number(input.newDebt));
-  if (!Number.isFinite(target) || target < 0) return { error: "amount" };
-  const reason = String(input.reason || "").trim().slice(0, 300);
-  if (reason.length < 3) return { error: "reason" };
-
-  const st = await prisma.student.findUnique({ where: { id: studentId }, select: { id: true } });
-  if (!st) return { error: "notfound" };
-
-  const cur = await computeDebt(studentId, new Date());
-  const currentNet = cur.debt > 0 ? cur.debt : -cur.credit;
-  const diff = target - currentNet;
-  if (diff === 0) return { ok: true };
-
-  const pay = await prisma.payment.create({
-    data: {
-      studentId,
-      amount: diff,
-      method: "ADJUST",
-      status: "ADJUST",
-      isManual: true,
-      purpose: "Qarz tuzatish",
-      note: reason,
-      authorId: s.userId,
-    },
-  });
-
-  await writeAudit({
-    actorId: s.userId,
-    action: "UPDATE",
-    entityType: "StudentDebt",
-    entityId: studentId,
-    oldValue: { debt: cur.debt, credit: cur.credit },
-    newValue: { debt: target, adjustment: diff, paymentId: pay.id },
-    reason,
-  });
-
-  revalidatePath("/students");
-  revalidatePath("/finance/debtors");
-  revalidatePath("/crm");
-  return { ok: true };
 }
 
 export async function addStudentDebt(

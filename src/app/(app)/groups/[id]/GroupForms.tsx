@@ -223,10 +223,10 @@ export function RemoveStudentButton({ groupId, studentId, locale }: { groupId: s
       disabled={pending}
       onClick={async () => {
         if (!(await confirmDelete(tr(locale, {
-          uz: "O'quvchini guruhdan chiqarasizmi? Shu guruh uchun to'lanmagan qarzi o'chiriladi, o'qigan oylari tarixi saqlanadi.",
-          ru: "Исключить ученика из группы? Неоплаченный долг за эту группу будет списан, история сохранится.",
-          en: "Remove the student from the group? Unpaid debt for this group will be cleared; history is kept.",
-          de: "Schüler aus der Gruppe entfernen? Offene Schulden dieser Gruppe werden gelöscht, der Verlauf bleibt.",
+          uz: "O'quvchini guruhdan chiqarasizmi? O'qigan kunlari uchun qarzi saqlanadi, tarixi o'chmaydi.",
+          ru: "Исключить ученика из группы? Долг за посещённые дни сохранится, история не удаляется.",
+          en: "Remove the student from the group? Debt for the days attended is kept; history is preserved.",
+          de: "Schüler aus der Gruppe entfernen? Schulden für besuchte Tage bleiben, der Verlauf bleibt erhalten.",
         })))) return;
         start(async () => { await removeStudent(groupId, studentId); router.refresh(); });
       }}

@@ -310,15 +310,14 @@ export async function enrollStudent(groupId: string, studentId: string): Promise
   revalidatePath(`/groups/${groupId}`);
 }
 
-export async function removeStudent(groupId: string, studentId: string): Promise<{ cleared: number }> {
+export async function removeStudent(groupId: string, studentId: string): Promise<void> {
   const s = await requireSession();
-  if (!hasFullGroups(s.role)) return { cleared: 0 };
-  const r = await leaveGroups({ studentId, groupIds: [groupId], actorId: s.userId, reason: "Guruhdan chiqarildi" });
+  if (!hasFullGroups(s.role)) return;
+  await leaveGroups({ studentId, groupIds: [groupId], actorId: s.userId, reason: "Guruhdan chiqarildi" });
   await syncEduStatuses();
   revalidatePath(`/groups/${groupId}`);
   revalidatePath("/students");
   revalidatePath("/finance/debtors");
-  return { cleared: r.cleared };
 }
 
 const lessonSchema = z.object({

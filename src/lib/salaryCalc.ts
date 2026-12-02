@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "./db";
 import { getSettings } from "./settings";
-import { getDefaultMonthlyFee, monthPaymentShares, enrollmentMonthFee, FEE_GROUP_SELECT, FEE_PROGRAM_SELECT, groupFeeAt } from "./debt";
+import { getDefaultMonthlyFee, monthPaymentShares, enrollmentFeeAt, pausedWholeMonth, FEE_GROUP_SELECT, FEE_PROGRAM_SELECT, groupFeeAt } from "./debt";
 import { ROLES } from "./constants";
 
 export const SALARY_TYPES = [
@@ -147,7 +147,7 @@ export async function computeSalaries(opts: { year: number; month: number; branc
     groupIds.length
       ? prisma.groupStudent.findMany({
           where: { groupId: { in: groupIds }, joinedAt: { lt: monthEnd }, OR: [{ leftAt: null }, { leftAt: { gte: monthStart } }] },
-          select: { groupId: true, studentId: true, joinedAt: true, leftAt: true, isActive: true, student: { select: { fullName: true, eduStatus: true } } },
+          select: { groupId: true, studentId: true, joinedAt: true, leftAt: true, isActive: true, pauses: true, student: { select: { fullName: true, eduStatus: true } } },
         })
       : Promise.resolve([]),
     groupIds.length
@@ -158,6 +158,7 @@ export async function computeSalaries(opts: { year: number; month: number; branc
   const enrollments = enrollRaw.filter((e) => {
     if (!e.isActive && !e.leftAt && e.joinedAt < monthStart) return false;
     if (e.student.eduStatus !== "ACTIVE") return false;
+    if (pausedWholeMonth(e.pauses, monthStart.getFullYear() * 12 + monthStart.getMonth())) return false;
     return true;
   });
 
@@ -171,7 +172,7 @@ export async function computeSalaries(opts: { year: number; month: number; branc
     studentIds.length
       ? prisma.groupStudent.findMany({
           where: { studentId: { in: studentIds }, joinedAt: { lt: monthEnd }, OR: [{ leftAt: null }, { leftAt: { gte: monthStart } }] },
-          select: { studentId: true, groupId: true, joinedAt: true, leftAt: true, isActive: true, group: { select: FEE_GROUP_SELECT } },
+          select: { studentId: true, groupId: true, joinedAt: true, leftAt: true, isActive: true, pauses: true, group: { select: FEE_GROUP_SELECT } },
         })
       : Promise.resolve([]),
   ]);
@@ -186,7 +187,7 @@ export async function computeSalaries(opts: { year: number; month: number; branc
     for (const e of allEnroll) {
       if (!e.isActive && !e.leftAt && e.joinedAt < monthStart) continue;
       const arr = byStudent.get(e.studentId) ?? [];
-      if (!arr.some((x) => x.groupId === e.groupId)) arr.push({ groupId: e.groupId, fee: (groupFeeAt(e.group, monthIdx) ?? 0) > 0 ? enrollmentMonthFee(e.group, e.joinedAt, monthIdx, e.leftAt) : feeOf(e.group) });
+      if (!arr.some((x) => x.groupId === e.groupId)) arr.push({ groupId: e.groupId, fee: (groupFeeAt(e.group, monthIdx) ?? 0) > 0 ? enrollmentFeeAt(e, monthIdx) : feeOf(e.group) });
       byStudent.set(e.studentId, arr);
     }
     for (const [sid, arr] of byStudent) {

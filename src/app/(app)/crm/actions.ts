@@ -185,7 +185,7 @@ async function applyEnrollment(
 
 const RETURN_STAGES: string[] = LEAD_STAGES.filter((st) => !["PAID", "WON", "LOST"].includes(st));
 
-export type ReturnLeadResult = { ok?: boolean; error?: string; leadId?: string; cleared?: number };
+export type ReturnLeadResult = { ok?: boolean; error?: string; leadId?: string };
 
 export async function returnStudentToLead(input: {
   groupId: string;
@@ -193,7 +193,6 @@ export async function returnStudentToLead(input: {
   target: string;
   resumeOn?: string;
   note?: string;
-  clearDebt?: boolean;
 }): Promise<ReturnLeadResult> {
   const s = await requireSession();
   if (!canWrite(s.role, MODULES.CRM) || getPermission(s.role, MODULES.GROUPS) !== "FULL") return { error: "forbidden" };
@@ -275,12 +274,11 @@ export async function returnStudentToLead(input: {
         select: { id: true },
       });
 
-  const left = await leaveGroups({
+  await leaveGroups({
     studentId: student.id,
     groupIds: [input.groupId],
     actorId: s.userId,
     reason: "Guruhdan lidga qaytarildi",
-    clearDebt: !!input.clearDebt,
   });
   await syncEduStatuses();
 
@@ -290,7 +288,7 @@ export async function returnStudentToLead(input: {
     entityType: "Lead",
     entityId: lead.id,
     oldValue: { stage: openLead?.stage ?? null, groupId: input.groupId },
-    newValue: { stage, kanbanColumnId, resumeOn, clearedDebt: left.cleared },
+    newValue: { stage, kanbanColumnId, resumeOn },
     reason: `O'quvchi guruhdan lidga qaytarildi: ${student.fullName}`,
   });
 
@@ -300,7 +298,7 @@ export async function returnStudentToLead(input: {
   revalidatePath(`/groups/${input.groupId}`);
   revalidatePath("/students");
   revalidatePath("/finance/debtors");
-  return { ok: true, leadId: lead.id, cleared: left.cleared };
+  return { ok: true, leadId: lead.id };
 }
 
 const ENROLL_REQUIRED_STAGES = ["WON", "PAID"];

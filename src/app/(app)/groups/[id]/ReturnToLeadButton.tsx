@@ -27,7 +27,6 @@ export default function ReturnToLeadButton({ groupId, studentId, studentName, de
   const [target, setTarget] = useState(targets[0]?.value ?? "");
   const [resumeOn, setResumeOn] = useState("");
   const [note, setNote] = useState("");
-  const [clearDebt, setClearDebt] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
@@ -54,13 +53,12 @@ export default function ReturnToLeadButton({ groupId, studentId, studentName, de
     e.preventDefault();
     setError(null);
     start(async () => {
-      const r = await returnStudentToLead({ groupId, studentId, target, resumeOn, note, clearDebt });
+      const r = await returnStudentToLead({ groupId, studentId, target, resumeOn, note });
       if (!r.ok) { setError(errorText(r.error)); return; }
       setOpen(false);
-      const cleared = r.cleared ? ` ${L("O'chirilgan guruh qarzi", "Списан долг группы", "Group debt cleared", "Gelöschte Gruppenschulden")}: ${formatMoney(r.cleared, locale)}.` : "";
       void alertDialog({
         title: L("Lidlarga qaytarildi", "Возвращён в лиды", "Returned to leads", "Zu Leads verschoben"),
-        message: `${studentName} — ${L("Lidlar bo'limida tanlangan holatda turibdi.", "находится в разделе лидов в выбранном статусе.", "is now in the leads section with the selected status.", "ist jetzt im Lead-Bereich mit dem gewählten Status.")}${cleared}`,
+        message: `${studentName} — ${L("Lidlar bo'limida tanlangan holatda turibdi.", "находится в разделе лидов в выбранном статусе.", "is now in the leads section with the selected status.", "ist jetzt im Lead-Bereich mit dem gewählten Status.")}`,
       });
     });
   };
@@ -110,13 +108,10 @@ export default function ReturnToLeadButton({ groupId, studentId, studentName, de
                   <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={500} placeholder={L("Masalan: kelasi oydan kechki guruhga", "Например: со следующего месяца в вечернюю группу", "e.g. evening group from next month", "z. B. ab nächstem Monat Abendgruppe")} className={field} />
                 </div>
                 {debt > 0 && (
-                  <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
-                    <input type="checkbox" checked={clearDebt} onChange={(e) => setClearDebt(e.target.checked)} className="mt-0.5 h-3.5 w-3.5 accent-amber-600" />
-                    <span>
-                      <b>{L("Qarzi", "Долг", "Debt", "Schulden")}: {formatMoney(debt, locale)}.</b>{" "}
-                      {L("Belgilanmasa qarz saqlanadi. Belgilansa, shu guruh uchun qarz o'chiriladi.", "Без отметки долг сохранится. С отметкой долг этой группы будет списан.", "Unchecked keeps the debt. Checked clears the debt for this group.", "Ohne Haken bleiben die Schulden. Mit Haken werden die Schulden dieser Gruppe gelöscht.")}
-                    </span>
-                  </label>
+                  <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                    <b>{L("Qarzi", "Долг", "Debt", "Schulden")}: {formatMoney(debt, locale)}.</b>{" "}
+                    {L("Qarz saqlanadi.", "Долг сохранится.", "The debt is kept.", "Die Schulden bleiben bestehen.")}
+                  </p>
                 )}
                 {error && <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-600 dark:bg-rose-500/10 dark:text-rose-300">{error}</p>}
               </div>

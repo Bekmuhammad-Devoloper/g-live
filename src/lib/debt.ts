@@ -88,17 +88,6 @@ export function enrollmentMonthFee(g: FeeGroup, joinedAt: Date, mIdx: number, le
   return Math.round((fee * share) / 1000) * 1000;
 }
 
-export function pauseCredit(g: FeeGroup, leftAt: Date, rejoinAt: Date): number {
-  const lastIdx = monthIndex(leftAt);
-  const rejoinIdx = monthIndex(rejoinAt);
-  const fee = groupFeeAt(g, rejoinIdx) ?? 0;
-  if (fee <= 0 || rejoinIdx <= lastIdx) return 0;
-  let skipped = 0;
-  for (let m = lastIdx + 1; m < rejoinIdx; m++) skipped += groupFeeAt(g, m) ?? 0;
-  const firstMonth = Math.max(0, fee - enrollmentMonthFee(g, rejoinAt, rejoinIdx));
-  return skipped + firstMonth;
-}
-
 export function billedMonths(from: Date, now: Date, until?: Date | null): number {
   const end = until && until.getTime() < now.getTime() ? until : now;
   return Math.max(0, monthIndex(end) - monthIndex(from) + 1);
@@ -112,7 +101,38 @@ function enrolledWithFee(enr: { joinedAt: Date; leftAt: Date | null; isActive: b
   });
 }
 
-type FeeEnrollment = { joinedAt: Date; leftAt: Date | null; isActive: boolean; group: FeeGroup };
+type FeeEnrollment = { joinedAt: Date; leftAt: Date | null; isActive: boolean; pauses?: string | null; group: FeeGroup };
+
+export type Pause = { from: string; to: string };
+
+export function parsePauses(raw: string | null | undefined): { from: Date; to: Date }[] {
+  if (!raw) return [];
+  try {
+    const arr = JSON.parse(raw);
+    if (!Array.isArray(arr)) return [];
+    return arr
+      .map((p: Pause) => ({ from: new Date(p.from), to: new Date(p.to) }))
+      .filter((p) => !Number.isNaN(p.from.getTime()) && !Number.isNaN(p.to.getTime()));
+  } catch {
+    return [];
+  }
+}
+
+export function pausedWholeMonth(raw: string | null | undefined, mIdx: number): boolean {
+  return parsePauses(raw).some((p) => mIdx > monthIndex(p.from) && mIdx < monthIndex(p.to));
+}
+
+export function enrollmentFeeAt(e: { joinedAt: Date; leftAt: Date | null; pauses?: string | null; group: FeeGroup }, mIdx: number): number {
+  let fee = enrollmentMonthFee(e.group, e.joinedAt, mIdx, e.leftAt);
+  for (const p of parsePauses(e.pauses)) {
+    const a = monthIndex(p.from), b = monthIndex(p.to);
+    if (b <= a) continue;
+    if (mIdx > a && mIdx < b) return 0;
+    if (mIdx === a) fee = Math.min(fee, enrollmentMonthFee(e.group, e.joinedAt, mIdx, p.from));
+    if (mIdx === b) fee = Math.min(fee, enrollmentMonthFee(e.group, p.to, mIdx));
+  }
+  return fee;
+}
 
 function feeSeries(createdAt: Date, enr: FeeEnrollment[], defaultFee: number, toIdx: number): { since: Date; fees: number[] } {
   let since = createdAt;
@@ -126,7 +146,7 @@ function feeSeries(createdAt: Date, enr: FeeEnrollment[], defaultFee: number, to
       const until = e.leftAt ? monthIndex(e.leftAt) : (e.isActive ? Infinity : from);
       if (m >= from && m <= until) {
         inGroup = true;
-        monthFee += enrollmentMonthFee(e.group, e.joinedAt, m, e.leftAt);
+        monthFee += enrollmentFeeAt(e, m);
       }
     }
     fees.push(inGroup && monthFee > 0 ? monthFee : inGroup && enrolledWithFee(enr, m) ? 0 : defaultFee);
@@ -145,7 +165,7 @@ export async function monthPaymentShares(studentIds: string[], month: Date): Pro
     prisma.student.findMany({ where: { id: { in: studentIds } }, select: { id: true, createdAt: true } }),
     prisma.groupStudent.findMany({
       where: { studentId: { in: studentIds } },
-      select: { studentId: true, joinedAt: true, leftAt: true, isActive: true, group: { select: FEE_GROUP_SELECT } },
+      select: { studentId: true, joinedAt: true, leftAt: true, isActive: true, pauses: true, group: { select: FEE_GROUP_SELECT } },
     }),
     prisma.payment.findMany({
       where: { studentId: { in: studentIds }, OR: [{ status: "PAID" }, { status: { in: ["PENDING", "ADJUST"] }, createdAt: { lt: monthEnd } }] },
@@ -213,6 +233,7 @@ export async function computeDebts(
         joinedAt: true,
         leftAt: true,
         isActive: true,
+        pauses: true,
         group: { select: FEE_GROUP_SELECT },
       },
     }),
@@ -303,7 +324,7 @@ export async function studentPaymentMonths(studentId: string, now = new Date()):
     prisma.student.findUnique({ where: { id: studentId }, select: { createdAt: true } }),
     prisma.groupStudent.findMany({
       where: { studentId },
-      select: { joinedAt: true, leftAt: true, isActive: true, group: { select: FEE_GROUP_SELECT } },
+      select: { joinedAt: true, leftAt: true, isActive: true, pauses: true, group: { select: FEE_GROUP_SELECT } },
     }),
     prisma.payment.findMany({
       where: { studentId, status: { in: ["PAID", "PENDING", "ADJUST"] } },
@@ -394,7 +415,7 @@ export async function monthlyFees(studentIds: string[], month: Date): Promise<Ma
     prisma.groupStudent.findMany({
       where: { studentId: { in: studentIds } },
       select: {
-        studentId: true, joinedAt: true, leftAt: true, isActive: true,
+        studentId: true, joinedAt: true, leftAt: true, isActive: true, pauses: true,
         group: { select: FEE_GROUP_SELECT },
       },
     }),
@@ -415,7 +436,7 @@ export async function monthlyFees(studentIds: string[], month: Date): Promise<Ma
     for (const e of enr) {
       const from = monthIndex(e.joinedAt);
       const until = e.leftAt ? monthIndex(e.leftAt) : (e.isActive ? Infinity : from);
-      if (m >= from && m <= until) fee += enrollmentMonthFee(e.group, e.joinedAt, m, e.leftAt);
+      if (m >= from && m <= until) fee += enrollmentFeeAt(e, m);
     }
     out.set(st.id, fee > 0 ? fee : enrolledWithFee(enr, m) ? 0 : defaultFee);
   }
