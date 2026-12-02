@@ -5,6 +5,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { requireSession } from "@/lib/auth";
 import { writeAudit } from "@/lib/audit";
+import { recordFeeChange } from "@/lib/feeHistory";
 import { ROLES } from "@/lib/constants";
 import { canEditProgramLessons } from "@/lib/lessonAccess";
 
@@ -67,7 +68,7 @@ export async function updateCourse(id: string, _prev: CourseState, formData: For
   });
   if (!parsed.success) return { error: "invalid" };
 
-  const existing = await prisma.program.findUnique({ where: { id }, select: { id: true } });
+  const existing = await prisma.program.findUnique({ where: { id }, select: { id: true, monthlyFee: true } });
   if (!existing) return { error: "invalid" };
 
   const banners = parseBanners(formData.get("banners"));
@@ -81,6 +82,7 @@ export async function updateCourse(id: string, _prev: CourseState, formData: For
       ...(parsed.data.lessonsPerMonth ? { lessonsPerMonth: parsed.data.lessonsPerMonth } : {}),
     },
   });
+  await recordFeeChange({ programId: id }, existing.monthlyFee, parsed.data.monthlyFee ?? null, s.userId);
   await writeAudit({ actorId: s.userId, action: "UPDATE", entityType: "Program", entityId: id, newValue: { name: parsed.data.name, banners: banners.length } });
   revalidatePath("/courses");
   revalidatePath(`/courses/${id}`);

@@ -314,8 +314,24 @@ model Program {
   groups    Group[]
   materials CourseMaterial[]
   courseLessons CourseLesson[]
+  feeHistory FeeHistory[]
 
   createdAt DateTime @default(now())
+}
+
+model FeeHistory {
+  id         String   @id @default(cuid())
+  groupId    String?
+  group      Group?   @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  programId  String?
+  program    Program? @relation(fields: [programId], references: [id], onDelete: Cascade)
+  monthlyFee Int?
+  fromMonth  Int
+  authorId   String?
+  createdAt  DateTime @default(now())
+
+  @@index([groupId])
+  @@index([programId])
 }
 
 model CourseMaterial {
@@ -596,6 +612,7 @@ model Group {
   tasks       Task[]
   seasonalAssessments SeasonalAssessment[]
   lessonProgress GroupLessonProgress[]
+  feeHistory  FeeHistory[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

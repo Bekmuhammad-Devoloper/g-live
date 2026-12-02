@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "./db";
 import { getSettings } from "./settings";
-import { getDefaultMonthlyFee, monthPaymentShares, enrollmentMonthFee, FEE_GROUP_SELECT } from "./debt";
+import { getDefaultMonthlyFee, monthPaymentShares, enrollmentMonthFee, FEE_GROUP_SELECT, FEE_PROGRAM_SELECT, groupFeeAt } from "./debt";
 import { ROLES } from "./constants";
 
 export const SALARY_TYPES = [
@@ -109,7 +109,8 @@ export async function computeSalaries(opts: { year: number; month: number; branc
       where: { ...bw, teacherId: { not: null }, status: { not: "CANCELLED" } },
       select: {
         id: true, name: true, status: true, teacherId: true, monthlyFee: true, lessonsPerMonth: true, programId: true,
-        program: { select: { name: true, monthlyFee: true, lessonsPerMonth: true } },
+        feeHistory: { select: { monthlyFee: true, fromMonth: true } },
+        program: { select: { name: true, lessonsPerMonth: true, ...FEE_PROGRAM_SELECT } },
       },
     }),
     prisma.user.findMany({
@@ -175,17 +176,17 @@ export async function computeSalaries(opts: { year: number; month: number; branc
       : Promise.resolve([]),
   ]);
 
-  const feeOf = (g: { monthlyFee: number | null; program: { monthlyFee: number | null } }) => g.monthlyFee ?? g.program.monthlyFee ?? defaultFee;
+  const monthIdx = monthStart.getFullYear() * 12 + monthStart.getMonth();
+  const feeOf = (g: Parameters<typeof groupFeeAt>[0]) => groupFeeAt(g, monthIdx) ?? defaultFee;
 
   const shares = new Map<string, Map<string, number>>();
   const monthFeeOf = new Map<string, number>();
-  const monthIdx = monthStart.getFullYear() * 12 + monthStart.getMonth();
   {
     const byStudent = new Map<string, { groupId: string; fee: number }[]>();
     for (const e of allEnroll) {
       if (!e.isActive && !e.leftAt && e.joinedAt < monthStart) continue;
       const arr = byStudent.get(e.studentId) ?? [];
-      if (!arr.some((x) => x.groupId === e.groupId)) arr.push({ groupId: e.groupId, fee: (e.group.monthlyFee ?? e.group.program.monthlyFee ?? 0) > 0 ? enrollmentMonthFee(e.group, e.joinedAt, monthIdx, e.leftAt) : feeOf(e.group) });
+      if (!arr.some((x) => x.groupId === e.groupId)) arr.push({ groupId: e.groupId, fee: (groupFeeAt(e.group, monthIdx) ?? 0) > 0 ? enrollmentMonthFee(e.group, e.joinedAt, monthIdx, e.leftAt) : feeOf(e.group) });
       byStudent.set(e.studentId, arr);
     }
     for (const [sid, arr] of byStudent) {

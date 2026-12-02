@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db";
 import { requireSession } from "@/lib/auth";
 import { getPermission, MODULES } from "@/lib/rbac";
 import { writeAudit } from "@/lib/audit";
+import { recordFeeChange } from "@/lib/feeHistory";
 import { GROUP_FORMATS } from "@/lib/constants";
 import { findRoomConflict, conflictLabel } from "../roomConflict";
 
@@ -98,6 +99,7 @@ export async function updateGroup(_prev: FormState, formData: FormData): Promise
   };
 
   await prisma.group.update({ where: { id }, data });
+  await recordFeeChange({ groupId: id }, existing.monthlyFee, monthlyFee, s.userId);
   await writeAudit({
     actorId: s.userId,
     action: "UPDATE",

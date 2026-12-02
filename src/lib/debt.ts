@@ -30,16 +30,32 @@ const monthIndex = (d: Date) => d.getFullYear() * 12 + d.getMonth();
 export const PRORATE_FROM = new Date(2026, 9, 28);
 export const PRORATE_LEAVE_FROM = new Date(2026, 11, 1);
 
+export type FeeRow = { monthlyFee: number | null; fromMonth: number };
+
 export interface FeeGroup {
   monthlyFee: number | null;
   weekdays: string | null;
   lessonsPerMonth: number | null;
-  program: { monthlyFee: number | null; lessonsPerMonth: number | null };
+  feeHistory?: FeeRow[];
+  program: { monthlyFee: number | null; lessonsPerMonth: number | null; feeHistory?: FeeRow[] };
 }
+const FEE_ROW_SELECT = { select: { monthlyFee: true, fromMonth: true } } as const;
 export const FEE_GROUP_SELECT = {
-  monthlyFee: true, weekdays: true, lessonsPerMonth: true,
-  program: { select: { monthlyFee: true, lessonsPerMonth: true } },
+  monthlyFee: true, weekdays: true, lessonsPerMonth: true, feeHistory: FEE_ROW_SELECT,
+  program: { select: { monthlyFee: true, lessonsPerMonth: true, feeHistory: FEE_ROW_SELECT } },
 } as const;
+export const FEE_PROGRAM_SELECT = { monthlyFee: true, feeHistory: FEE_ROW_SELECT } as const;
+
+function feeAt(current: number | null, rows: FeeRow[] | undefined, mIdx: number): number | null {
+  if (!rows || rows.length === 0) return current;
+  let best: FeeRow | null = null;
+  for (const r of rows) if (r.fromMonth <= mIdx && (!best || r.fromMonth > best.fromMonth)) best = r;
+  return best ? best.monthlyFee : current;
+}
+
+export function groupFeeAt(g: Pick<FeeGroup, "monthlyFee" | "feeHistory"> & { program: Pick<FeeGroup["program"], "monthlyFee" | "feeHistory"> }, mIdx: number): number | null {
+  return feeAt(g.monthlyFee, g.feeHistory, mIdx) ?? feeAt(g.program.monthlyFee, g.program.feeHistory, mIdx);
+}
 
 export function monthLessonDays(g: FeeGroup, mIdx: number): number[] | null {
   const days = new Set((g.weekdays ?? "").split(",").map((x) => parseInt(x, 10)).filter((n) => n >= 1 && n <= 7));
@@ -56,7 +72,7 @@ export function monthLessonDays(g: FeeGroup, mIdx: number): number[] | null {
 }
 
 export function enrollmentMonthFee(g: FeeGroup, joinedAt: Date, mIdx: number, leftAt?: Date | null): number {
-  const fee = g.monthlyFee ?? g.program.monthlyFee ?? 0;
+  const fee = groupFeeAt(g, mIdx) ?? 0;
   if (fee <= 0) return fee;
   const startsHere = monthIndex(joinedAt) === mIdx && joinedAt.getTime() >= PRORATE_FROM.getTime();
   const endsHere = !!leftAt && monthIndex(leftAt) === mIdx && leftAt.getTime() >= PRORATE_LEAVE_FROM.getTime();
@@ -73,11 +89,12 @@ export function enrollmentMonthFee(g: FeeGroup, joinedAt: Date, mIdx: number, le
 }
 
 export function pauseCredit(g: FeeGroup, leftAt: Date, rejoinAt: Date): number {
-  const fee = g.monthlyFee ?? g.program.monthlyFee ?? 0;
   const lastIdx = monthIndex(leftAt);
   const rejoinIdx = monthIndex(rejoinAt);
+  const fee = groupFeeAt(g, rejoinIdx) ?? 0;
   if (fee <= 0 || rejoinIdx <= lastIdx) return 0;
-  const skipped = (rejoinIdx - lastIdx - 1) * fee;
+  let skipped = 0;
+  for (let m = lastIdx + 1; m < rejoinIdx; m++) skipped += groupFeeAt(g, m) ?? 0;
   const firstMonth = Math.max(0, fee - enrollmentMonthFee(g, rejoinAt, rejoinIdx));
   return skipped + firstMonth;
 }
@@ -91,7 +108,7 @@ function enrolledWithFee(enr: { joinedAt: Date; leftAt: Date | null; isActive: b
   return enr.some((e) => {
     const from = monthIndex(e.joinedAt);
     const until = e.leftAt ? monthIndex(e.leftAt) : (e.isActive ? Infinity : from);
-    return m >= from && m <= until && (e.group.monthlyFee ?? e.group.program.monthlyFee ?? 0) > 0;
+    return m >= from && m <= until && (groupFeeAt(e.group, m) ?? 0) > 0;
   });
 }
 
