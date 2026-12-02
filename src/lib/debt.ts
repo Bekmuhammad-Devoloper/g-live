@@ -148,8 +148,8 @@ export async function monthPaymentShares(studentIds: string[], month: Date): Pro
       select: { studentId: true, joinedAt: true, leftAt: true, isActive: true, group: { select: FEE_GROUP_SELECT } },
     }),
     prisma.payment.findMany({
-      where: { studentId: { in: studentIds }, status: { in: ["PAID", "PENDING", "ADJUST"] } },
-      select: { studentId: true, amount: true, status: true, discount: true, createdAt: true },
+      where: { studentId: { in: studentIds }, OR: [{ status: "PAID" }, { status: { in: ["PENDING", "ADJUST"] }, createdAt: { lt: monthEnd } }] },
+      select: { id: true, studentId: true, amount: true, status: true, discount: true, createdAt: true },
     }),
     getDefaultMonthlyFee(),
   ]);
@@ -170,35 +170,25 @@ export async function monthPaymentShares(studentIds: string[], month: Date): Pro
   for (const st of students) {
     const { since, fees } = feeSeries(st.createdAt, enrBy.get(st.id) ?? [], defaultFee, mIdx);
     const sinceIdx = monthIndex(since);
-    let accruedBefore = 0, accruedNow = 0;
-    fees.forEach((f, i) => {
-      if (sinceIdx + i < mIdx) accruedBefore += f;
-      accruedNow += f;
-    });
-    let cover = 0, paidAll = 0, discountAll = 0, addedBefore = 0, forgiven = 0, paidInMonth = 0, discountInMonth = 0;
-    for (const p of payBy.get(st.id) ?? []) {
-      const inMonth = p.createdAt >= monthStart && p.createdAt < monthEnd;
-      if (p.status === "PAID") {
-        cover += p.amount + p.discount;
-        paidAll += p.amount;
-        discountAll += p.discount;
-        if (inMonth) { paidInMonth += p.amount; discountInMonth += p.discount; }
-      } else if (p.createdAt < monthEnd) {
-        if (p.amount < 0) forgiven -= p.amount;
-        else addedBefore += p.amount;
-      }
-    }
-    if (accruedNow <= 0) {
-      out.set(st.id, { paid: paidInMonth, discount: discountInMonth });
+    const pays = payBy.get(st.id) ?? [];
+    if (fees.reduce((a, f) => a + f, 0) <= 0 || mIdx < sinceIdx) {
+      let paid = 0, discount = 0;
+      for (const p of pays) if (p.status === "PAID" && p.createdAt >= monthStart && p.createdAt < monthEnd) { paid += p.amount; discount += p.discount; }
+      out.set(st.id, { paid, discount });
       continue;
     }
-    const before0 = accruedBefore + addedBefore;
-    const forgivenBefore = Math.min(forgiven, before0);
-    const owedBefore = before0 - forgivenBefore;
-    const owedMonth = Math.max(0, accruedNow - accruedBefore - (forgiven - forgivenBefore));
-    const covered = Math.max(0, Math.min(cover - owedBefore, owedMonth));
-    const paid = paidAll + discountAll > 0 ? (covered * paidAll) / (paidAll + discountAll) : 0;
-    out.set(st.id, { paid, discount: covered - paid });
+    const { feeItems } = allocateMonths(fees, sinceIdx, pays);
+    const byId = new Map(pays.map((p) => [p.id, p]));
+    let paid = 0, discount = 0;
+    for (const it of feeItems[mIdx - sinceIdx] ?? []) {
+      const p = byId.get(it.paymentId);
+      if (!p) continue;
+      const total = p.amount + p.discount;
+      const cash = total > 0 ? (it.amount * p.amount) / total : 0;
+      paid += cash;
+      discount += it.amount - cash;
+    }
+    out.set(st.id, { paid, discount });
   }
   for (const id of studentIds) if (!out.has(id)) out.set(id, { paid: 0, discount: 0 });
   return out;
@@ -325,38 +315,52 @@ export async function studentPaymentMonths(studentId: string, now = new Date()):
   if (!student) return { months: [], surplus: [] };
 
   const { since, fees } = feeSeries(student.createdAt, enrollments, defaultFee, monthIndex(now));
-  const sinceIdx = monthIndex(since);
+  const { months, surplus } = allocateMonths(fees, monthIndex(since), payments);
+  return { months, surplus };
+}
+
+type AllocPayment = { id: string; amount: number; discount: number; status: string; createdAt: Date };
+
+function allocateMonths(fees: number[], sinceIdx: number, payments: AllocPayment[]): PaymentMonths & { feeItems: { paymentId: string; amount: number }[][] } {
   const key = (m: number) => `${Math.floor(m / 12)}-${String((m % 12) + 1).padStart(2, "0")}`;
   const months: PaymentMonth[] = fees.map((fee, i) => ({ month: key(sinceIdx + i), fee, extra: 0, forgiven: 0, covered: 0, items: [] }));
-  const byKey = new Map(months.map((m) => [m.month, m]));
-  const monthFor = (d: Date) => {
-    const k = key(Math.max(sinceIdx, Math.min(monthIndex(d), sinceIdx + months.length - 1)));
-    return byKey.get(k);
-  };
+  const feeItems: { paymentId: string; amount: number }[][] = months.map(() => []);
+  const posOf = (d: Date) => Math.max(0, Math.min(monthIndex(d) - sinceIdx, months.length - 1));
+  const sorted = [...payments].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
 
-  type Bucket = { m: PaymentMonth; left: number; fee: boolean };
-  const buckets: Bucket[] = [];
-  let forgive = 0;
-  for (const p of payments) {
-    if (p.status === "PAID") continue;
-    if (p.amount < 0) forgive -= p.amount;
-    else { const m = monthFor(p.createdAt); if (m) m.extra += p.amount; }
-  }
-  for (const m of months) {
-    if (m.extra > 0) buckets.push({ m, left: m.extra, fee: false });
-    if (m.fee > 0) buckets.push({ m, left: m.fee, fee: true });
-  }
-  for (const b of buckets) {
-    if (forgive <= 0) break;
-    const take = Math.min(forgive, b.left);
-    b.left -= take;
-    b.m.forgiven += take;
-    forgive -= take;
+  for (const p of sorted) {
+    if (p.status !== "PAID" && p.amount > 0 && months.length) months[posOf(p.createdAt)].extra += p.amount;
   }
 
+  type Bucket = { pos: number; left: number; fee: boolean };
+  const byPos: Bucket[][] = months.map((m, pos) => [
+    ...(m.extra > 0 ? [{ pos, left: m.extra, fee: false }] : []),
+    ...(m.fee > 0 ? [{ pos, left: m.fee, fee: true }] : []),
+  ]);
+
+  for (const p of sorted) {
+    if (p.status === "PAID" || p.amount >= 0 || !months.length) continue;
+    let rest = -p.amount;
+    const own = posOf(p.createdAt);
+    const order = [own];
+    for (let i = own - 1; i >= 0; i--) order.push(i);
+    for (let i = own + 1; i < months.length; i++) order.push(i);
+    for (const pos of order) {
+      for (const b of byPos[pos]) {
+        if (rest <= 0) break;
+        const take = Math.min(rest, b.left);
+        b.left -= take;
+        months[pos].forgiven += take;
+        rest -= take;
+      }
+      if (rest <= 0) break;
+    }
+  }
+
+  const buckets = byPos.flat();
   const surplus: { paymentId: string; amount: number }[] = [];
   let bi = 0;
-  for (const p of payments) {
+  for (const p of sorted) {
     if (p.status !== "PAID") continue;
     let rest = p.amount + p.discount;
     while (rest > 0 && bi < buckets.length) {
@@ -365,14 +369,20 @@ export async function studentPaymentMonths(studentId: string, now = new Date()):
       const take = Math.min(rest, b.left);
       b.left -= take;
       rest -= take;
-      if (b.fee) b.m.covered += take;
-      const last = b.m.items[b.m.items.length - 1];
+      const m = months[b.pos];
+      if (b.fee) {
+        m.covered += take;
+        const fl = feeItems[b.pos][feeItems[b.pos].length - 1];
+        if (fl && fl.paymentId === p.id) fl.amount += take;
+        else feeItems[b.pos].push({ paymentId: p.id, amount: take });
+      }
+      const last = m.items[m.items.length - 1];
       if (last && last.paymentId === p.id) last.amount += take;
-      else b.m.items.push({ paymentId: p.id, amount: take });
+      else m.items.push({ paymentId: p.id, amount: take });
     }
     if (rest > 0) surplus.push({ paymentId: p.id, amount: rest });
   }
-  return { months, surplus };
+  return { months, surplus, feeItems };
 }
 
 export async function monthlyFees(studentIds: string[], month: Date): Promise<Map<string, number>> {
