@@ -9,8 +9,9 @@ import { cn } from "@/lib/cn";
 import { Icon } from "./Icon";
 import { markCalledBack } from "../reports/calls/actions";
 import MicCheck, { isBluetoothLabel, micConstraints } from "./MicCheck";
+import { SIP_ENABLED_KEY, SipOffInfo, SipSwitch, readSipEnabled, storeSipEnabled } from "./SipPower";
 
-type UAStatus = "init" | "connecting" | "registered" | "failed" | "disabled";
+type UAStatus = "init" | "connecting" | "registered" | "failed" | "disabled" | "off";
 
 const NORMAL_CAUSES = new Set([
   "Canceled", "Terminated", "BYE", "Busy", "Rejected", "Unavailable",
@@ -90,6 +91,7 @@ export default function Softphone({ locale, canConfigure = false }: { locale: Lo
   const [ext, setExt] = useState("");
   const [blocked, setBlocked] = useState<Blocked | null>(null);
   const [regFail, setRegFail] = useState<RegFail | null>(null);
+  const [enabled, setEnabled] = useState<boolean>(readSipEnabled);
 
   const [histQ, setHistQ] = useState("");
   const [histLoading, setHistLoading] = useState(false);
@@ -310,7 +312,23 @@ export default function Softphone({ locale, canConfigure = false }: { locale: Lo
   const refetchingRef = useRef(false);
 
   useEffect(() => {
+    const onStorage = (e: StorageEvent) => { if (e.key === SIP_ENABLED_KEY) setEnabled(e.newValue !== "0"); };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+
+  const toggleEnabled = useCallback(() => {
+    if (sessionRef.current) return;
+    const next = !enabled;
+    storeSipEnabled(next);
+    setErr(null); setInfo(false); setRegFail(null);
+    setEnabled(next);
+  }, [enabled]);
+
+  useEffect(() => {
+    if (!enabled) { setStatus("off"); setRegFail(null); return; }
     let cancelled = false;
+    setStatus("init");
     (async () => {
       try {
         const res = await fetch("/api/telephony/webrtc-config", { cache: "no-store" });
@@ -447,11 +465,16 @@ export default function Softphone({ locale, canConfigure = false }: { locale: Lo
       reviveRef.current?.(); reviveRef.current = null;
       try { uaRef.current?.stop(); } catch {}
     };
-  }, [wire, uaEpoch]);
+  }, [wire, uaEpoch, enabled]);
 
   const startCall = useCallback(async (number?: string, leadId?: string, contactName?: string) => {
     const num = (number ?? dial).replace(/\s/g, "");
     if (!num) return;
+    if (!enabled) {
+      setOpen(true); setInfo(false);
+      setErr(tr(locale, { uz: "SIP o'chirilgan — qo'ng'iroq qilish uchun yuqoridan yoqing", ru: "SIP выключен — включите его вверху, чтобы позвонить", en: "SIP is off — turn it on at the top to call", de: "SIP ist aus — oben einschalten, um anzurufen" }));
+      return;
+    }
     setErr(null); setInfo(false);
     setPeer(contactName || ""); setPeerNumber(num);
     pendingOutRef.current = true; amiOutRef.current = true;
@@ -467,7 +490,7 @@ export default function Softphone({ locale, canConfigure = false }: { locale: Lo
       setErr(j.message || tr(locale, { uz: "Qo'ng'iroq amalga oshmadi", ru: "Звонок не удался", en: "Call failed", de: "Anruf fehlgeschlagen" }));
       pendingOutRef.current = false; amiOutRef.current = false; setCallState("none");
     }
-  }, [dial, locale]);
+  }, [dial, locale, enabled]);
 
   useEffect(() => {
     const h = (e: Event) => { const d = (e as CustomEvent).detail || {}; startCall(d.number, d.leadId, d.contactName); };
@@ -581,13 +604,15 @@ export default function Softphone({ locale, canConfigure = false }: { locale: Lo
 
   if (!mounted) return null;
 
-  const dot = status === "registered" ? "bg-emerald-400" : status === "failed" ? "bg-rose-400" : status === "disabled" ? "bg-slate-400" : "bg-amber-400";
-  const statusText = tr(locale, {
-    uz: status === "registered" ? "Ulangan" : status === "failed" ? "Ulanmadi" : status === "disabled" ? "Sozlanmagan" : "Ulanmoqda...",
-    ru: status === "registered" ? "Подключено" : status === "failed" ? "Ошибка" : status === "disabled" ? "Не настроено" : "Подключение...",
-    en: status === "registered" ? "Connected" : status === "failed" ? "Failed" : status === "disabled" ? "Not configured" : "Connecting...",
-    de: status === "registered" ? "Verbunden" : status === "failed" ? "Fehlgeschlagen" : status === "disabled" ? "Nicht konfiguriert" : "Verbinden...",
-  });
+  const dot = status === "registered" ? "bg-emerald-400" : status === "failed" ? "bg-rose-400" : status === "disabled" || status === "off" ? "bg-slate-400" : "bg-amber-400";
+  const statusText = status === "off"
+    ? tr(locale, { uz: "O'chirilgan", ru: "Выключено", en: "Off", de: "Aus" })
+    : tr(locale, {
+      uz: status === "registered" ? "Ulangan" : status === "failed" ? "Ulanmadi" : status === "disabled" ? "Sozlanmagan" : "Ulanmoqda...",
+      ru: status === "registered" ? "Подключено" : status === "failed" ? "Ошибка" : status === "disabled" ? "Не настроено" : "Подключение...",
+      en: status === "registered" ? "Connected" : status === "failed" ? "Failed" : status === "disabled" ? "Not configured" : "Connecting...",
+      de: status === "registered" ? "Verbunden" : status === "failed" ? "Fehlgeschlagen" : status === "disabled" ? "Nicht konfiguriert" : "Verbinden...",
+    });
   const inCall = callState === "active" || callState === "outgoing" || callState === "incoming";
   const footerCaption = [ext || "—", "WebRTC", statusText].join(" • ");
 
@@ -611,13 +636,14 @@ export default function Softphone({ locale, canConfigure = false }: { locale: Lo
           style={pos ? { left: pos.x, top: pos.y, right: "auto", bottom: "auto" } : undefined}
           className="fixed bottom-24 right-6 z-[70] w-[336px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-slate-800 bg-[#0f1b2e] shadow-pop"
         >
-          <div className="flex items-center justify-between bg-gradient-to-r from-emerald-600 to-teal-500 px-4 py-3.5">
+          <div className={cn("flex items-center justify-between bg-gradient-to-r px-4 py-3.5", enabled ? "from-emerald-600 to-teal-500" : "from-slate-600 to-slate-500")}>
             <div onMouseDown={beginDrag("panel")} className="flex flex-1 cursor-move items-center gap-2 select-none">
               <Icon name="phone" className="h-4 w-4 text-white" />
               <span className="text-sm font-bold text-white">{tr(locale, { uz: "Telefon", ru: "Телефон", en: "Phone", de: "Telefon" })}</span>
               <span className={cn("h-2 w-2 rounded-full bg-white/90", inCall && "animate-pulse")} />
             </div>
             <div className="flex items-center gap-1">
+              {status !== "disabled" && <SipSwitch locale={locale} enabled={enabled} onToggle={toggleEnabled} />}
               <button onClick={() => setOpen(false)} className="grid h-6 w-6 place-items-center rounded-md text-white/80 transition hover:bg-white/15 hover:text-white" title={tr(locale, { uz: "Kichraytirish", ru: "Свернуть", en: "Minimize", de: "Minimieren" })}>
                 <Icon name="minimize" className="h-3.5 w-3.5" />
               </button>
@@ -627,7 +653,7 @@ export default function Softphone({ locale, canConfigure = false }: { locale: Lo
             </div>
           </div>
 
-          {status !== "disabled" && !inCall && (
+          {enabled && status !== "disabled" && !inCall && (
             <div className="flex border-b border-white/10 px-1">
               <TabBtn active={tab === "dial"} onClick={() => setTab("dial")}>
                 <span className="w-3.5 text-center text-[13px] font-bold leading-none">#</span>
@@ -648,7 +674,9 @@ export default function Softphone({ locale, canConfigure = false }: { locale: Lo
             {status === "failed" && regFail && (
               <p className="mb-3 rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-200">{regFailText(regFail, locale)}{ext ? ` · ${ext}` : ""}</p>
             )}
-            {status === "disabled" ? (
+            {!enabled ? (
+              <SipOffInfo locale={locale} onEnable={toggleEnabled} />
+            ) : status === "disabled" ? (
               <BlockedInfo locale={locale} blocked={blocked} canConfigure={canConfigure} />
             ) : tab === "mic" ? (
               <MicCheck locale={locale} />
