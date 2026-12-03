@@ -15,6 +15,7 @@ import { Icon } from "./Icon";
 import UserAvatar from "./UserAvatar";
 import ThemeToggle from "./ThemeToggle";
 import CurrencyRates from "./CurrencyRates";
+import { SipTopSwitch } from "./SipPower";
 import MoneyInput from "./MoneyInput";
 import AiAssistant from "./AiAssistant";
 import type { AiAvatarState } from "@/lib/aiAvatarShared";
@@ -34,6 +35,7 @@ export interface TopbarProps {
   upcoming: { id: string; groupId: string; groupName: string; topic: string | null; startsAt: string }[];
   subscriptionUntil: string | null;
   ai?: AiAvatarState | null;
+  sipToggle?: boolean;
   onMenu: () => void;
   appName: string;
 }
@@ -193,6 +195,8 @@ export default function Topbar(p: TopbarProps) {
         {(p.user.role === "DIRECTOR" || p.user.role === "DEPUTY_DIRECTOR") && <AiAssistant locale={p.locale} userName={p.user.fullName} ai={p.ai} />}
 
         <div className="flex-1" />
+
+        {p.sipToggle && <SipTopSwitch locale={p.locale} />}
 
         <CurrencyRates locale={p.locale} />
 

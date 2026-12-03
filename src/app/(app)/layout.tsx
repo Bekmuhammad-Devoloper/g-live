@@ -130,6 +130,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         })),
         subscriptionUntil: process.env.SUBSCRIPTION_UNTIL ?? null,
         ai,
+        sipToggle: canPhone && isModuleEnabled("telephony"),
       }}
     >
       {children}

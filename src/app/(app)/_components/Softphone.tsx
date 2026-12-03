@@ -9,9 +9,9 @@ import { cn } from "@/lib/cn";
 import { Icon } from "./Icon";
 import { markCalledBack } from "../reports/calls/actions";
 import MicCheck, { isBluetoothLabel, micConstraints } from "./MicCheck";
-import { SIP_ENABLED_KEY, SipOffInfo, SipSwitch, readSipEnabled, storeSipEnabled } from "./SipPower";
+import { SipOffInfo, publishSipState, useSipEnabled, type SipStatus } from "./SipPower";
 
-type UAStatus = "init" | "connecting" | "registered" | "failed" | "disabled" | "off";
+type UAStatus = SipStatus;
 
 const NORMAL_CAUSES = new Set([
   "Canceled", "Terminated", "BYE", "Busy", "Rejected", "Unavailable",
@@ -91,7 +91,7 @@ export default function Softphone({ locale, canConfigure = false }: { locale: Lo
   const [ext, setExt] = useState("");
   const [blocked, setBlocked] = useState<Blocked | null>(null);
   const [regFail, setRegFail] = useState<RegFail | null>(null);
-  const [enabled, setEnabled] = useState<boolean>(readSipEnabled);
+  const enabled = useSipEnabled();
 
   const [histQ, setHistQ] = useState("");
   const [histLoading, setHistLoading] = useState(false);
@@ -312,21 +312,12 @@ export default function Softphone({ locale, canConfigure = false }: { locale: Lo
   const refetchingRef = useRef(false);
 
   useEffect(() => {
-    const onStorage = (e: StorageEvent) => { if (e.key === SIP_ENABLED_KEY) setEnabled(e.newValue !== "0"); };
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
-  }, []);
-
-  const toggleEnabled = useCallback(() => {
-    if (sessionRef.current) return;
-    const next = !enabled;
-    storeSipEnabled(next);
-    setErr(null); setInfo(false); setRegFail(null);
-    setEnabled(next);
-  }, [enabled]);
+    publishSipState({ status, busy: callState !== "none" });
+  }, [status, callState]);
 
   useEffect(() => {
-    if (!enabled) { setStatus("off"); setRegFail(null); return; }
+    if (enabled === null) return;
+    if (!enabled) { setStatus("off"); setRegFail(null); setErr(null); return; }
     let cancelled = false;
     setStatus("init");
     (async () => {
@@ -470,7 +461,7 @@ export default function Softphone({ locale, canConfigure = false }: { locale: Lo
   const startCall = useCallback(async (number?: string, leadId?: string, contactName?: string) => {
     const num = (number ?? dial).replace(/\s/g, "");
     if (!num) return;
-    if (!enabled) {
+    if (enabled === false) {
       setOpen(true); setInfo(false);
       setErr(tr(locale, { uz: "SIP o'chirilgan — qo'ng'iroq qilish uchun yuqoridan yoqing", ru: "SIP выключен — включите его вверху, чтобы позвонить", en: "SIP is off — turn it on at the top to call", de: "SIP ist aus — oben einschalten, um anzurufen" }));
       return;
@@ -636,14 +627,13 @@ export default function Softphone({ locale, canConfigure = false }: { locale: Lo
           style={pos ? { left: pos.x, top: pos.y, right: "auto", bottom: "auto" } : undefined}
           className="fixed bottom-24 right-6 z-[70] w-[336px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-slate-800 bg-[#0f1b2e] shadow-pop"
         >
-          <div className={cn("flex items-center justify-between bg-gradient-to-r px-4 py-3.5", enabled ? "from-emerald-600 to-teal-500" : "from-slate-600 to-slate-500")}>
+          <div className={cn("flex items-center justify-between bg-gradient-to-r px-4 py-3.5", enabled === false ? "from-slate-600 to-slate-500" : "from-emerald-600 to-teal-500")}>
             <div onMouseDown={beginDrag("panel")} className="flex flex-1 cursor-move items-center gap-2 select-none">
               <Icon name="phone" className="h-4 w-4 text-white" />
               <span className="text-sm font-bold text-white">{tr(locale, { uz: "Telefon", ru: "Телефон", en: "Phone", de: "Telefon" })}</span>
               <span className={cn("h-2 w-2 rounded-full bg-white/90", inCall && "animate-pulse")} />
             </div>
             <div className="flex items-center gap-1">
-              {status !== "disabled" && <SipSwitch locale={locale} enabled={enabled} onToggle={toggleEnabled} />}
               <button onClick={() => setOpen(false)} className="grid h-6 w-6 place-items-center rounded-md text-white/80 transition hover:bg-white/15 hover:text-white" title={tr(locale, { uz: "Kichraytirish", ru: "Свернуть", en: "Minimize", de: "Minimieren" })}>
                 <Icon name="minimize" className="h-3.5 w-3.5" />
               </button>
@@ -653,7 +643,7 @@ export default function Softphone({ locale, canConfigure = false }: { locale: Lo
             </div>
           </div>
 
-          {enabled && status !== "disabled" && !inCall && (
+          {enabled !== false && status !== "disabled" && !inCall && (
             <div className="flex border-b border-white/10 px-1">
               <TabBtn active={tab === "dial"} onClick={() => setTab("dial")}>
                 <span className="w-3.5 text-center text-[13px] font-bold leading-none">#</span>
@@ -674,8 +664,8 @@ export default function Softphone({ locale, canConfigure = false }: { locale: Lo
             {status === "failed" && regFail && (
               <p className="mb-3 rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-200">{regFailText(regFail, locale)}{ext ? ` · ${ext}` : ""}</p>
             )}
-            {!enabled ? (
-              <SipOffInfo locale={locale} onEnable={toggleEnabled} />
+            {enabled === false ? (
+              <SipOffInfo locale={locale} />
             ) : status === "disabled" ? (
               <BlockedInfo locale={locale} blocked={blocked} canConfigure={canConfigure} />
             ) : tab === "mic" ? (
