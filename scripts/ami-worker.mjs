@@ -2,8 +2,10 @@ import net from "node:net";
 import path from "node:path";
 import fsSync from "node:fs";
 import { PrismaClient } from "@prisma/client";
+import { jitterBufferMode, jitterBufferAction, isJitterBufferReply } from "./lib/ami-jitterbuffer.mjs";
 
 const prisma = new PrismaClient();
+const JB_MODE = jitterBufferMode(process.env.ASTERISK_JITTERBUFFER);
 const HOST = process.env.ASTERISK_HOST || "127.0.0.1";
 const PORT = Number(process.env.ASTERISK_AMI_PORT || 5038);
 const USER = process.env.ASTERISK_AMI_USER || "";
@@ -147,6 +149,12 @@ function connect() {
     while ((idx = buf.indexOf("\r\n\r\n")) !== -1) {
       const blk = buf.slice(0, idx); buf = buf.slice(idx + 4);
       const ev = parseBlock(blk);
+      if (isJitterBufferReply(ev)) {
+        log(`JB ${ev.Response} ${ev.ActionID}${ev.Message ? ` — ${ev.Message}` : ""}`);
+        continue;
+      }
+      const jb = jitterBufferAction(ev, JB_MODE);
+      if (jb) sock.write(encode(jb));
       if (ev.Event) onEvent(ev);
     }
   });
@@ -155,5 +163,5 @@ function connect() {
   sock.on("close", retry);
 }
 
-console.log(`AMI worker → ${HOST}:${PORT}`);
+console.log(`AMI worker → ${HOST}:${PORT} · operator jitter-bufer: ${JB_MODE}`);
 connect();
