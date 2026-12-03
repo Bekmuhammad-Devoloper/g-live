@@ -136,6 +136,7 @@ model User {
   salaries TeacherSalary[]
 
   calls Call[] @relation("CallOperator")
+  callAudioLogs CallAudioLog[]
 
   expenses Expense[] @relation("ExpenseAuthor")
 }
@@ -1018,6 +1019,27 @@ model Call {
   @@index([direction])
   @@index([operatorId])
   @@index([callbackStatus])
+}
+
+model CallAudioLog {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ext         String?
+  peer        String?
+  direction   String
+  micLabel    String?
+  bluetooth   Boolean  @default(false)
+  duration    Int      @default(0)
+  packetsSent Int      @default(0)
+  packetsLost Int      @default(0)
+  jitterMs    Float?
+  rttMs       Float?
+  micLevel    Float?
+  createdAt   DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([userId])
 }
 
 model Feedback {

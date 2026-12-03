@@ -69,6 +69,7 @@ const SUBMENUS: Record<string, { title: Record<Locale, string>; groups: SubGroup
       { label: L("Jurnallar", "Журналы", "Logs", "Protokolle"), items: [
         { href: "/reports/sms", icon: "mail", label: L("Yuborilgan SMS jurnali", "Журнал отправленных SMS", "Sent SMS log", "SMS-Versandprotokoll") },
         { href: "/reports/calls", icon: "phone", label: L("Qo'ng'iroqlar jurnali", "Журнал звонков", "Call log", "Anrufprotokoll") },
+        { href: "/reports/call-audio", icon: "mic", label: L("Qo'ng'iroq ovozi sifati", "Качество звука звонков", "Call audio quality", "Anruf-Audioqualität"), roles: [ROLES.DIRECTOR, ROLES.DEPUTY_DIRECTOR, ROLES.ROP, ROLES.ADMIN] },
         { href: "/audit", icon: "listView", label: L("Audit jurnali", "Журнал аудита", "Audit log", "Audit-Protokoll") },
         { href: "/teacher-attendance", icon: "clock", label: L("Workly hisoboti", "Отчёт Workly", "Workly report", "Workly-Bericht") },
       ] },

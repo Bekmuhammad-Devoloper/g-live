@@ -8,6 +8,7 @@ import { tr } from "@/lib/tr";
 import { cn } from "@/lib/cn";
 import { Icon } from "./Icon";
 import { markCalledBack } from "../reports/calls/actions";
+import MicCheck, { isBluetoothLabel, micConstraints } from "./MicCheck";
 
 type UAStatus = "init" | "connecting" | "registered" | "failed" | "disabled";
 
@@ -58,7 +59,12 @@ function regFailText(f: RegFail, locale: Locale): string {
 }
 
 type CallState = "none" | "incoming" | "outgoing" | "active";
-type Tab = "dial" | "history";
+type Tab = "dial" | "history" | "mic";
+
+type CallAudit = {
+  start: number; dir: "in" | "out"; peer: string; label: string;
+  sent: number; lost: number; jitter: number | null; rtt: number | null; levels: number[];
+};
 type HistView = "mine" | "missed";
 
 interface CallRow { id: string; direction: string; status: string; phone: string; contactName: string | null; duration: number; startedAt: string; callbackStatus?: string; operatorName?: string | null }
@@ -104,6 +110,7 @@ export default function Softphone({ locale, canConfigure = false }: { locale: Lo
   const panelRef = useRef<HTMLDivElement | null>(null);
   const launcherRef = useRef<HTMLButtonElement | null>(null);
   const dialInputRef = useRef<HTMLInputElement | null>(null);
+  const auditRef = useRef<CallAudit | null>(null);
 
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
   const [launcherPos, setLauncherPos] = useState<{ x: number; y: number } | null>(null);
@@ -182,10 +189,11 @@ export default function Softphone({ locale, canConfigure = false }: { locale: Lo
       return dst.stream;
     };
     try {
-      const s = await Promise.race([
-        navigator.mediaDevices.getUserMedia({ audio: true, video: false }),
+      const open = (audio: MediaTrackConstraints | boolean) => Promise.race([
+        navigator.mediaDevices.getUserMedia({ audio, video: false }),
         new Promise<never>((_, rej) => setTimeout(() => rej(new Error("mic-timeout")), 3000)),
       ]);
+      const s = await open(micConstraints()).catch(() => open(true));
       return s as MediaStream;
     } catch {
       setErr(tr(locale, {
@@ -492,6 +500,53 @@ export default function Softphone({ locale, canConfigure = false }: { locale: Lo
     if ("error" in r && r.error) loadHistory(histQ, histView);
   };
 
+  useEffect(() => {
+    if (callState === "active") {
+      if (!auditRef.current) {
+        const pc: RTCPeerConnection | undefined = sessionRef.current?.connection;
+        const track = pc?.getSenders?.().find((x) => x.track?.kind === "audio")?.track;
+        auditRef.current = { start: Date.now(), dir: amiOutRef.current ? "out" : "in", peer: peerNumber, label: track?.label ?? "", sent: 0, lost: 0, jitter: null, rtt: null, levels: [] };
+      }
+      const snap = async () => {
+        const a = auditRef.current;
+        const pc: RTCPeerConnection | undefined = sessionRef.current?.connection;
+        if (!a || !pc || pc.connectionState === "closed") return;
+        try {
+          const stats = await pc.getStats();
+          stats.forEach((r: any) => {
+            if (r.kind !== "audio") return;
+            if (r.type === "outbound-rtp" && typeof r.packetsSent === "number") a.sent = r.packetsSent;
+            else if (r.type === "remote-inbound-rtp") {
+              if (typeof r.packetsLost === "number") a.lost = Math.max(0, r.packetsLost);
+              if (typeof r.jitter === "number") a.jitter = r.jitter * 1000;
+              if (typeof r.roundTripTime === "number") a.rtt = r.roundTripTime * 1000;
+            } else if (r.type === "media-source" && typeof r.audioLevel === "number") a.levels.push(r.audioLevel);
+          });
+          if (!a.label) a.label = pc.getSenders().find((x) => x.track?.kind === "audio")?.track?.label ?? "";
+        } catch { }
+      };
+      void snap();
+      const id = setInterval(snap, 3000);
+      return () => clearInterval(id);
+    }
+    if (callState === "none" && auditRef.current) {
+      const a = auditRef.current;
+      auditRef.current = null;
+      const voiced = a.levels.filter((l) => l > 0.005);
+      const micLevel = voiced.length ? voiced.reduce((s, l) => s + l, 0) / voiced.length : null;
+      fetch("/api/telephony/audio-log", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        keepalive: true,
+        body: JSON.stringify({
+          ext, peer: a.peer, direction: a.dir, micLabel: a.label, bluetooth: isBluetoothLabel(a.label),
+          duration: Math.round((Date.now() - a.start) / 1000),
+          packetsSent: a.sent, packetsLost: a.lost, jitterMs: a.jitter, rttMs: a.rtt, micLevel,
+        }),
+      }).catch(() => {});
+    }
+  }, [callState, peerNumber, ext]);
+
   const answer = async () => {
     const s = sessionRef.current;
     if (!s) return;
@@ -582,6 +637,10 @@ export default function Softphone({ locale, canConfigure = false }: { locale: Lo
                 <Icon name="history" className="h-3.5 w-3.5" />
                 {tr(locale, { uz: "Tarix", ru: "История", en: "History", de: "Verlauf" })}
               </TabBtn>
+              <TabBtn active={tab === "mic"} onClick={() => setTab("mic")}>
+                <Icon name="mic" className="h-3.5 w-3.5" />
+                {tr(locale, { uz: "Mikrofon", ru: "Микрофон", en: "Mic", de: "Mikro" })}
+              </TabBtn>
             </div>
           )}
 
@@ -591,6 +650,8 @@ export default function Softphone({ locale, canConfigure = false }: { locale: Lo
             )}
             {status === "disabled" ? (
               <BlockedInfo locale={locale} blocked={blocked} canConfigure={canConfigure} />
+            ) : tab === "mic" ? (
+              <MicCheck locale={locale} />
             ) : tab === "history" ? (
               <>
                 <div className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-white/5 p-1">
@@ -851,7 +912,7 @@ function TabBtn({ active, onClick, children }: { active: boolean; onClick: () =>
     <button
       onClick={onClick}
       className={cn(
-        "flex flex-1 items-center justify-center gap-1.5 border-b-2 py-2.5 text-[13px] font-medium transition",
+        "flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap border-b-2 py-2.5 text-[12.5px] font-medium transition",
         active ? "border-emerald-400 text-white" : "border-transparent text-slate-500 hover:text-slate-300"
       )}
     >
